@@ -32,10 +32,9 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
       _error = null;
     });
     try {
-      final path = await FilePicker.platform.getDirectoryPath(
+      final path = await FilePicker.getDirectoryPath(
         dialogTitle: 'Choose your Obsidian vault',
-        initialDirectory: Directory.home.path,
-        lockParentWindow: true,
+        initialDirectory: Directory.current.path,
       );
       if (path == null) return; // cancelled
 

@@ -50,7 +50,7 @@ class Todo {
       title: title ?? this.title,
       body: body ?? this.body,
       category: category ?? this.category,
-      due: this.due,
+      due: due,
       completed: completed ?? this.completed,
       created: created ?? this.created,
       updated: updated ?? this.updated,
@@ -72,7 +72,7 @@ class Todo {
     return s.isEmpty ? 'task' : (s.length > 40 ? s.substring(0, 40) : s);
   }
 
-  String get fileName => '${slug}-$id.md';
+  String get fileName => '$slug-$id.md';
 
   // ------------------------------------------------------------------ parse
 
@@ -158,7 +158,7 @@ class Todo {
     final todo = parse(md, fallback: mtime);
 
     // Recover a missing id from the file name.
-    if (!md.contains(RegExp(r'(?m)^\s*id:'))) {
+    if (!md.contains(RegExp(r'^\s*id:', multiLine: true))) {
       final base = file.uri.pathSegments.last.replaceAll(RegExp(r'\.md$'), '');
       final dash = base.lastIndexOf('-');
       if (dash >= 0) {
@@ -173,8 +173,7 @@ class Todo {
   static String _escape(String v) {
     final t = v.trim();
     if (t.isEmpty) return '""';
-    if (t.contains(RegExp(r'["\n:]', multiOption: RegExpOption.multiLine)) ||
-        t != t.trim()) {
+    if (t.contains('"') || t.contains(':') || t.contains('\n') || t != t.trim()) {
       return '"${t.replaceAll('"', r'\"')}"';
     }
     return t;
