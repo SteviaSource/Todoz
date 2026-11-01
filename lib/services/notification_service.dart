@@ -12,8 +12,8 @@ class NotificationService {
   NotificationService._();
 
   static const AndroidNotificationDetails _details = AndroidNotificationDetails(
-    'listodo_todo',
-    'Listodo reminders',
+    'todoz_todo',
+    'TODOZ reminders',
     importance: Importance.high,
     channelShowBadge: true,
   );

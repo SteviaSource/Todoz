@@ -9,17 +9,17 @@ void main() {
   testWidgets('boots to the vault picker when no vault is configured',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const ListodoApp());
+    await tester.pumpWidget(const TodozApp());
     await tester.pump(); // let _boot() finish
 
     expect(find.byType(VaultSelectionScreen), findsOneWidget);
-    expect(find.text('Listodo'), findsWidgets);
+    expect(find.text('TODOZ'), findsWidgets);
     expect(find.text('Choose vault folder'), findsOneWidget);
   });
 
 testWidgets('boots straight to the todo list for an existing vault',
       (tester) async {
-    final vault = Directory.systemTemp.createTempSync('listodo-wtest-');
+    final vault = Directory.systemTemp.createTempSync('todoz-wtest-');
     Directory('${vault.path}/Todoz/todos').createSync(recursive: true);
     File('${vault.path}/Todoz/todos/seeded-task-abc123.md').writeAsStringSync(
       '---\nid: abc123\ntitle: Seeded task\ncategory: ""\ndue: ""\n'
@@ -31,7 +31,7 @@ testWidgets('boots straight to the todo list for an existing vault',
     
     // Run real async file I/O and app boot inside runAsync
     await tester.runAsync(() async {
-      await tester.pumpWidget(const ListodoApp());
+      await tester.pumpWidget(const TodozApp());
       await Future.delayed(const Duration(milliseconds: 200));
     });
     

@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## What this project is
 
-**Listodo** (`todoz`) — a personal Flutter todo app. The backend is **not a
+**TODOZ** (`todoz`) — a personal Flutter todo app. The backend is **not a
 database**: every todo is a Markdown note with YAML frontmatter stored in
 `<vault>/Todoz/todos/` inside the user's **Obsidian vault**. Selecting the
 same vault on another device loads the same todos. There is no server.
@@ -17,7 +17,7 @@ same vault on another device loads the same todos. There is no server.
 
 ```bash
 flutter analyze              # must stay clean
-flutter test                 # 3 suites; see "Known issues"
+flutter test                 # all suites green
 flutter run -d 45211FDAS0066J   # Pixel 9 Pro XL, runs GrapheneOS
 flutter build apk --debug
 flutter build apk --release
@@ -54,13 +54,13 @@ Whenever you edit or modify any `.dart` file under `lib/` in this project:
 
 ```
 lib/
-  main.dart                        # ListodoApp + VaultGate (prefs key 'vault_path')
+  main.dart                        # TodozApp + VaultGate (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef
   services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop
   screens/vault_selection_screen.dart
   screens/home_screen.dart         # list, search, error state, vault dialog
-  dialogs/create_task_sheet.dart   # title/notes/category/due
+  dialogs/create_task_sheet.dart   # title/notes/category/due (+ due date + time selectors)
   widgets/task_card.dart
   theme/app_theme.dart             # appTheme() + AppColors
 android/app/src/main/kotlin/com/listodo/todoz/
@@ -136,8 +136,13 @@ sorting the `const []` default crashed the app on boot.
 
 ## Known issues (accepted for now)
 
-* `flutter test`: `app_flow_test.dart` "boots straight to the todo list"
-still fails on finder timing (0 of "Seeded task").
+* None — `flutter test` passes in full (including `app_flow_test.dart`).
+
+## App icon
+
+* Source of truth: `App Icon.svg` (repo root). Rasterized to Android legacy
+  mipmaps (`mipmap-*/ic_launcher.png`) and iOS `AppIcon.appiconset` PNGs
+  (via ImageMagick + rsvg-convert). `flutter_launcher_icons` is not used.
 
 ## Style
 

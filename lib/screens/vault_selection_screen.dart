@@ -179,7 +179,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Pick the Obsidian vault they should live in. Listodo '
+                          'Pick the Obsidian vault they should live in. TODOZ '
                           'stores every task as a .md note in a Todoz folder, '
                           'so your tasks stay editable in Obsidian and travel '
                           'with the vault to any device.',
@@ -241,7 +241,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                       ),
                     ),
                     child: const Text(
-                      'Open Listodo',
+                      'Open TODOZ',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -274,34 +274,13 @@ class _Brand extends StatelessWidget {
           child: const Icon(Icons.checklist_rtl, size: 36, color: Colors.white),
         ),
         const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text(
-              'Listodo',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                color: AppColors.text,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 10),
-              decoration: BoxDecoration(
-                color: AppColors.accent,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Text(
-                'to-do',
-                style: TextStyle(
-                  color: Color(0xFF101010),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+        const Text(
+          'TODOZ',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            color: AppColors.text,
+          ),
         ),
       ],
     );

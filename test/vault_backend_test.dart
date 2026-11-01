@@ -7,7 +7,7 @@ void main() {
   late Directory tmp;
 
   setUp(() async {
-    tmp = await Directory.systemTemp.createTemp('listodo-backend-');
+    tmp = await Directory.systemTemp.createTemp('todoz-backend-');
   });
 
   tearDown(() async {

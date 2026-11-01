@@ -14,16 +14,16 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(NotificationService.initialize());
-  runApp(const ListodoApp());
+  runApp(const TodozApp());
 }
 
-class ListodoApp extends StatelessWidget {
-  const ListodoApp({super.key});
+class TodozApp extends StatelessWidget {
+  const TodozApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Listodo',
+      title: 'TODOZ',
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
       darkTheme: appTheme(),

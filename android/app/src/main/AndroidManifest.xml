@@ -3,7 +3,7 @@
     <!-- Local reminders (flutter_local_notifications) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
-        android:label="todoz"
+        android:label="TODOZ"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

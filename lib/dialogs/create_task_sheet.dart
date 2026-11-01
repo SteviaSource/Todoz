@@ -235,18 +235,31 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                         _due == null
                             ? 'Due date'
                             : _dueHasTime
-                                ? '${DateFormat('EEE, MMM d').format(_due!)} · ${DateFormat('HH:mm').format(_due!)}'
+                                ? '${DateFormat('EEE, MMM d').format(_due!)} · ${DateFormat('h:mm a').format(_due!)}'
                                 : DateFormat('EEE, MMM d').format(_due!),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),
-                  if (_dueHasTime) ...[
+                  if (_due != null) ...[
                     const SizedBox(width: 8),
-                    IconButton(
-                      onPressed: _pickTime,
-                      icon: const Icon(Icons.schedule, size: 18, color: AppColors.muted),
-                      tooltip: 'Set due time',
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _pickTime,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _dueHasTime ? AppColors.accent : AppColors.textSoft,
+                          side: BorderSide(
+                            color: _dueHasTime ? AppColors.accent : AppColors.border,
+                          ),
+                        ),
+                        icon: const Icon(Icons.schedule, size: 18),
+                        label: Text(
+                          _dueHasTime
+                              ? DateFormat('h:mm a').format(_due!)
+                              : 'No time',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   ],
                   if (_due != null) ...[

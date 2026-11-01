@@ -128,28 +128,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
-        title: Row(
-          children: [
-            const Text('Listodo'),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 9),
-              decoration: BoxDecoration(
-                color: AppColors.accent,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF101010)),
-              ),
-              child: const Text(
-                'to-do',
-                style: TextStyle(
-                  color: Color(0xFF101010),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: const Text('TODOZ'),
         actions: [
           IconButton(
             tooltip: 'Vault & storage',
@@ -289,7 +268,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             const Text(
               'Tasks are stored as Markdown notes in the Todoz folder '
               'inside this vault. Edit them in Obsidian, sync the vault to '
-              'another device, and Listodo will pick them up automatically.',
+              'another device, and TODOZ will pick them up automatically.',
               style: TextStyle(color: AppColors.textSoft, height: 1.5),
             ),
           ],
