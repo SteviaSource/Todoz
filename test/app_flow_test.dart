@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todoz/main.dart';
@@ -30,7 +29,11 @@ void main() {
 
     SharedPreferences.setMockInitialValues({'vault_path': vault.path});
     await tester.pumpWidget(const ListodoApp());
-    await tester.pumpAndSettle();
+    // pumpAndSettle would never settle: the repo keeps a 2s poll timer.
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('Seeded task'), findsOneWidget);
     expect(find.text('New task'), findsWidgets);

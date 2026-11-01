@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/vault_selection_screen.dart';
+import 'services/vault_backend.dart';
 import 'services/vault_repository.dart';
 import 'theme/app_theme.dart';
 
@@ -33,7 +34,7 @@ class ListodoApp extends StatelessWidget {
 /// otherwise → the vault picker.
 ///
 /// Invariant: whenever [_vaultPath] is non-null, [_repo] is connected and
-/// ready (todos loaded, directory watching).
+/// ready (todos loaded, change watching/polling started).
 class VaultGate extends StatefulWidget {
   const VaultGate({super.key});
 
@@ -54,27 +55,40 @@ class _VaultGateState extends State<VaultGate> {
     _boot();
   }
 
-  /// Restore the previously selected vault (if it still exists on disk).
+  /// Restore the previously selected vault.
+  ///
+  /// Local vaults: the folder must still exist. SAF vaults: the persistable
+  /// grant must still be in effect (GrapheneOS/Android may revoke it).
   Future<void> _boot() async {
     final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString(_prefsKey);
-    if (stored != null &&
-        Directory(stored).existsSync() &&
-        Directory('$stored/Todoz').existsSync()) {
-      final repo = await VaultRepository.connect(stored);
-      if (!mounted) {
-        repo.dispose();
+    final stored = VaultRef.tryDecode(prefs.getString(_prefsKey));
+    if (stored != null) {
+      bool reachable;
+      if (VaultRef.isSaf(stored)) {
+        reachable = await SafVaultBackend.hasAccess(stored);
+        if (!reachable) {
+          // Permission was revoked — fall through to the picker.
+          await prefs.remove(_prefsKey);
+        }
+      } else {
+        reachable = Directory(stored).existsSync();
+      }
+      if (reachable) {
+        final repo = await VaultRepository.connect(stored);
+        if (!mounted) {
+          repo.dispose();
+          return;
+        }
+        setState(() {
+          _repo = repo;
+          _vaultPath = stored;
+          _booting = false;
+        });
         return;
       }
-      setState(() {
-        _repo = repo;
-        _vaultPath = stored;
-        _booting = false;
-      });
-    } else {
-      if (!mounted) return;
-      setState(() => _booting = false);
     }
+    if (!mounted) return;
+    setState(() => _booting = false);
   }
 
   Future<void> _connectTo(String vaultPath) async {
@@ -84,7 +98,7 @@ class _VaultGateState extends State<VaultGate> {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, vaultPath);
+    await prefs.setString(_prefsKey, VaultRef.encode(vaultPath));
     setState(() {
       _repo?.dispose();
       _repo = repo;

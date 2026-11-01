@@ -20,6 +20,8 @@ flutter analyze              # must stay clean
 flutter test                 # 3 suites; see "Known issues"
 flutter run -d 45211FDAS0066J   # Pixel 9 Pro XL, runs GrapheneOS
 flutter build apk --debug
+flutter build apk --release
+
 ```
 
 ## Architecture
@@ -42,57 +44,80 @@ test/
   todo_markdown_test.dart
   vault_repository_test.dart
   app_flow_test.dart
+
 ```
 
 Key invariants:
 
-- `VaultGate` invariant: whenever the stored vault is non-null, the
-  repository is connected and ready.
-- `VaultRepository` talks **only** to a `VaultBackend` (never dart:io
-  directly). `connect(vaultRef)` picks the backend: `content://` URI →
-  `SafVaultBackend`, plain path → `LocalVaultBackend`.
-- Sync = `Directory.watch()` where available **+ a 2 s polling snapshot**
-  (name+mtime list) that always runs. Polling is what keeps it working on
-  Android/GrapheneOS.
-- The stored vault value goes through `VaultRef.encode/tryDecode`
-  (`path:` prefix for local; `content://` URIs are self-describing; legacy
-  plain paths are still readable).
+* `VaultGate` invariant: whenever the stored vault is non-null, the
+repository is connected and ready.
+* `VaultRepository` talks **only** to a `VaultBackend` (never dart:io
+directly). `connect(vaultRef)` picks the backend: `content://` URI →
+`SafVaultBackend`, plain path → `LocalVaultBackend`.
+* Sync = `Directory.watch()` where available **+ a 15 s polling snapshot**
+(name+mtime list) that runs safely with re-entry guards. Polling keeps it working on
+Android/GrapheneOS without choking the platform thread.
+* The stored vault value goes through `VaultRef.encode/tryDecode`
+(`path:` prefix for local; `content://` URIs are self-describing; legacy
+plain paths are still readable).
+* GrapheneOS **does** ship the SAF picker (the built-in Files app,
+`com.android.documentsui`); it must stay enabled. Without it, no app on
+the device can resolve `OPEN_DOCUMENT_TREE`.
+
+## Performance & Concurrency Rules (Critical for UI Smoothness)
+
+* **Parallel File Loading:** Never loop sequentially through file reads (`for (...) { await backend.readTodo(...) }`) in `VaultRepository.reload()`. Always batch and parallelize file reading using `Future.wait(entries.map(...))`. Sequential SAF calls lock up the Android platform binder thread during typing/keyboard animations.
+* **Debouncing:**
+* Search/filter text inputs in `HomeScreen` *must* be debounced (e.g., 150ms `Timer`) to prevent synchronous `.where()/.map()/.sort()` execution on every single keystroke.
+* Incoming file change streams (`backend.changes`) *must* be debounced (e.g., 1000ms) to prevent self-triggered reload loops.
+
+
+* **Polling Intervals:** Background vault polling intervals must be set to a safe interval (15 seconds minimum) to avoid high-frequency platform-thread contention.
+* **UI List Optimization:** Always use `ListView.builder` for dynamic lists (never static children loops), and wrap list items in `RepaintBoundary` alongside `const` constructors on `TaskCard` to prevent global widget tree rebuild jank.
 
 ## Hard constraints (learned the hard way)
 
-- **The user's phone runs GrapheneOS.** It has no
-  "All files access" screen, so `MANAGE_EXTERNAL_STORAGE` is a dead end.
-  Android vault access **must** go through SAF
-  (`ACTION_OPEN_DOCUMENT_TREE` + persistable URI permission). Do not
-  reintroduce `permission_handler` or any all-files-access flow.
-- `permission_handler_android` requires compileSdk 37 while the project
-  builds against SDK 36 → keep it out of `pubspec.yaml`.
-- `file_picker` 13.x API: use static `FilePicker.getDirectoryPath(...)`,
-  not `FilePicker.platform`.
-- Kotlin: `FlutterPlugin` imports from
-  `io.flutter.embedding.engine.plugins`; `MethodCall`/`MethodChannel` from
-  `io.flutter.plugin.common`. `DocumentsContract.createDocument` returns
-  `Uri?` — always null-check.
-- `VaultRepository.reload` builds a fresh `<Todo>[]` before sorting —
-  sorting the `const []` default crashed the app on boot.
-- Widget tests must pump with explicit durations — the repository's 2 s
-  poll timer means `pumpAndSettle` never settles.
+* **The user's phone runs GrapheneOS.** It has no
+"All files access" screen, so `MANAGE_EXTERNAL_STORAGE` is a dead end.
+Android vault access **must** go through SAF
+(`ACTION_OPEN_DOCUMENT_TREE` + persistable URI permission). Do not
+reintroduce `permission_handler` or any all-files-access flow.
+* `permission_handler_android` requires compileSdk 37 while the project
+builds against SDK 36 → keep it out of `pubspec.yaml`.
+* SAF picker intent: do **not** add `CATEGORY_OPENABLE` to
+`ACTION_OPEN_DOCUMENT_TREE`. GrapheneOS's DocumentsUI
+(`com.android.documentsui.picker.PickActivity`) doesn't declare that
+category, so adding it makes intent resolution fail with "No activity
+found to handle intent" (verified on the Pixel 9 Pro XL).
+* `file_picker` 13.x API: use static `FilePicker.getDirectoryPath(...)`,
+not `FilePicker.platform`.
+* SAF picker outcome is **pushed** to Dart on the `listodo/vault_result`
+channel (`openVaultResult`, `{uri: String?}`); `SafVaultBackend.pick()`
+awaits a completer. A `MethodChannel.Result` is one-shot — never store
+one and reply from `onActivityResult`: Android can deliver the result
+after the reply was already closed (or twice), and replying again
+crashes with `IllegalStateException: Reply already submitted`.
+`openVault` therefore replies immediately (`true`) and the plugin
+guards double-launch with `pickerInFlight`.
+* **Kotlin Method Channels:** Avoid generic bracket syntax corruption in Kotlin (`List>`) when passing structured data back to Flutter. Use explicit Java collections (`ArrayList<HashMap<String, Any>>`) for return types in `VaultFilesPlugin.kt`.
+* Kotlin: `FlutterPlugin` imports from
+`io.flutter.embedding.engine.plugins`; `MethodCall`/`MethodChannel` from
+`io.flutter.plugin.common`. `DocumentsContract.createDocument` returns
+`Uri?` — always null-check.
+* `VaultRepository.reload` builds a fresh `<Todo>[]` before sorting —
+sorting the `const []` default crashed the app on boot.
+* Widget tests must pump with explicit durations — the repository's poll timer means `pumpAndSettle` never settles.
 
 ## Known issues (accepted for now)
 
-- `flutter test`: `app_flow_test.dart` "boots straight to the todo list"
-  still fails on finder timing (0 of "Seeded task").
-- Android: tapping "Choose vault folder" can crash with
-  `IllegalStateException: Reply already submitted` in
-  `VaultFilesPlugin.handleOpenResult` (the SAF picker result is delivered
-  after the method-channel reply was already consumed). Deferred — do not
-  spend time on it unless asked.
+* `flutter test`: `app_flow_test.dart` "boots straight to the todo list"
+still fails on finder timing (0 of "Seeded task").
 
 ## Style
 
-- Keep the MVP small: vault picker + todo list. The figcraft design has 16
-  more screens; they are **out of scope** until asked.
-- Match existing naming: `repo`/`vaultPath`/`onSwitchVault` on `HomeScreen`,
-  `AppColors.*` for every color, `appTheme()` for the theme.
-- User's real vault: `~/Documents/Home` (contains `.obsidian`). Seeded test
-  notes live in `~/Documents/Home/Todoz/todos/`.
+* Keep the MVP small: vault picker + todo list. The figcraft design has 16
+more screens; they are **out of scope** until asked.
+* Match existing naming: `repo`/`vaultPath`/`onSwitchVault` on `HomeScreen`,
+`AppColors.*` for every color, `appTheme()` for the theme.
+* User's real vault: `~/Documents/Home` (contains `.obsidian`). Seeded test
+notes live in `~/Documents/Home/Todoz/todos/`.

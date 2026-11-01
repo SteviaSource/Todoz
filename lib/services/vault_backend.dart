@@ -1,0 +1,276 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+
+/// A file inside the vault's todo folder.
+class TodoEntry {
+  const TodoEntry({required this.name, required this.modified});
+
+  final String name;
+  final DateTime modified;
+}
+
+/// How the app reaches the Obsidian vault on this device.
+///
+/// - [LocalVaultBackend]: plain filesystem (desktop, or any device where the
+///   path is directly readable).
+/// - [SafVaultBackend]: Android Storage Access Framework content URI — the
+///   only way to touch shared storage on privacy-focused Android builds
+///   (GrapheneOS has no "All files access" screen at all).
+abstract class VaultBackend {
+  const VaultBackend();
+
+  /// Human-friendly identifier of the vault (path or URI).
+  String get description;
+
+  /// Creates the `Todoz/todos` folder tree if needed.
+  Future<void> ensureTodosDir();
+
+  /// True when the vault root contains a `.obsidian` folder.
+  Future<bool> looksLikeObsidian();
+
+  /// Files in `Todoz/todos/` (name + mtime, for change detection).
+  Future<List<TodoEntry>> listTodoFiles();
+
+  Future<String> readTodo(String fileName);
+  Future<void> writeTodo(String fileName, String content);
+  Future<void> deleteTodo(String fileName);
+
+  /// Filesystem change events, when available. Polling covers the rest.
+  Stream<void> get changes => const Stream.empty();
+}
+
+/// Direct filesystem access (Linux/macOS/Windows desktop).
+class LocalVaultBackend extends VaultBackend {
+  LocalVaultBackend(this.vaultPath);
+
+  final String vaultPath;
+
+  @override
+  String get description => vaultPath;
+
+  Directory get _todosDir => Directory('$vaultPath/Todoz/todos');
+
+  @override
+  Stream<void> get changes {
+    final dir = _todosDir;
+    if (!dir.existsSync()) return const Stream.empty();
+    return dir.watch();
+  }
+
+  @override
+  Future<void> ensureTodosDir() async {
+    await _todosDir.create(recursive: true);
+  }
+
+  @override
+  Future<bool> looksLikeObsidian() async {
+    return Directory('$vaultPath/.obsidian').existsSync();
+  }
+
+  @override
+  Future<List<TodoEntry>> listTodoFiles() async {
+    final dir = _todosDir;
+    if (!await dir.exists()) return const [];
+    final entities = await dir.list().toList();
+    final sep = Platform.pathSeparator;
+    return [
+      for (final e in entities)
+        if (e is File && e.path.toLowerCase().endsWith('.md'))
+          TodoEntry(
+            name: e.path.split(sep).last,
+            modified: (await e.stat()).modified,
+          ),
+    ];
+  }
+
+  @override
+  Future<String> readTodo(String fileName) async {
+    return File('$vaultPath/Todoz/todos/$fileName').readAsString();
+  }
+
+  @override
+  Future<void> writeTodo(String fileName, String content) async {
+    await File('$vaultPath/Todoz/todos/$fileName').writeAsString(content);
+  }
+
+  @override
+  Future<void> deleteTodo(String fileName) async {
+    await File('$vaultPath/Todoz/todos/$fileName').delete();
+  }
+
+  /// Opens the native directory picker. Returns null when cancelled.
+  static Future<LocalVaultBackend?> pick() async {
+    final path = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Choose your Obsidian vault',
+      initialDirectory: Directory.current.path,
+    );
+    if (path == null) return null;
+    return LocalVaultBackend(path);
+  }
+}
+
+/// Android SAF access through the `listodo/vault` method channel.
+class SafVaultBackend extends VaultBackend {
+  SafVaultBackend(this.uriString);
+
+  /// The `content://…/tree/…` URI of the picked vault folder.
+  final String uriString;
+
+  static const MethodChannel _channel = MethodChannel('listodo/vault');
+
+  /// Dedicated channel on which the native side *pushes* the picker's
+  /// outcome. A MethodChannel.Result is one-shot: the plugin must not keep
+  /// it and reply from onActivityResult, because Android can deliver the
+  /// activity result after that reply was already closed (duplicate
+  /// delivery, engine teardown) — replying again crashes with
+  /// "IllegalStateException: Reply already submitted".
+  static const MethodChannel _resultChannel =
+      MethodChannel('listodo/vault_result');
+
+  /// Resolved when the SAF picker reports back (URI, or null if cancelled).
+  static Completer<String?>? _pendingOpen;
+  /// Single-flight guard so a double-tap doesn't orphan a waiting future.
+  static Future<SafVaultBackend?>? _pickInFlight;
+
+  @override
+  String get description => uriString;
+
+  @override
+  Future<void> ensureTodosDir() => _channel.invokeMethod('ensureDir', {
+        'uri': uriString,
+        'path': 'Todoz/todos',
+      });
+
+  @override
+  Future<bool> looksLikeObsidian() async {
+    try {
+      return await _channel
+              .invokeMethod<bool>('looksLikeObsidian', {'uri': uriString}) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<List<TodoEntry>> listTodoFiles() async {
+    final raw = await _channel.invokeMethod<List<dynamic>>(
+      'listDir',
+      {'uri': uriString, 'path': 'Todoz/todos'},
+    );
+    if (raw == null) return const [];
+    return [
+      for (final item in raw)
+        if (item is Map && (item['isDir'] as bool? ?? false) == false)
+          TodoEntry(
+            name: item['name'] as String,
+            modified: DateTime.fromMillisecondsSinceEpoch(
+              (item['modified'] as num?)?.toInt() ?? 0,
+            ),
+          ),
+    ];
+  }
+
+  @override
+  Future<String> readTodo(String fileName) async {
+    final content = await _channel.invokeMethod<String>(
+      'read',
+      {'uri': uriString, 'path': 'Todoz/todos/$fileName'},
+    );
+    if (content == null) throw StateError('read returned null for $fileName');
+    return content;
+  }
+
+  @override
+  Future<void> writeTodo(String fileName, String content) =>
+      _channel.invokeMethod('write', {
+        'uri': uriString,
+        'path': 'Todoz/todos/$fileName',
+        'content': content,
+      });
+
+  @override
+  Future<void> deleteTodo(String fileName) => _channel.invokeMethod('delete',
+      {'uri': uriString, 'path': 'Todoz/todos/$fileName'});
+
+  /// Launches ACTION_OPEN_DOCUMENT_TREE. Returns null when cancelled.
+  ///
+  /// The picker's outcome arrives on [_resultChannel] whenever the user
+  /// decides, so `openVault` itself reports back immediately and we wait on
+  /// a completer.
+  static Future<SafVaultBackend?> pick() {
+    final existing = _pickInFlight;
+    if (existing != null) return existing;
+
+    final completer = Completer<String?>();
+    _pendingOpen = completer;
+    _resultChannel.setMethodCallHandler(_handleResult);
+
+    final future = () async {
+      try {
+        await _channel.invokeMethod<void>('openVault');
+      } catch (e) {
+        _pendingOpen = null;
+        _pickInFlight = null;
+        rethrow;
+      }
+      final uri = await completer.future;
+      _pickInFlight = null;
+      if (uri == null) return null; // cancelled
+      return SafVaultBackend(uri);
+    }();
+
+    _pickInFlight = future;
+    return future;
+  }
+
+  /// Native -> Dart notification of the picker's outcome.
+  static Future<void> _handleResult(MethodCall call) async {
+    if (call.method != 'openVaultResult') return;
+    final completer = _pendingOpen;
+    if (completer == null) return; // stale or duplicate delivery
+    _pendingOpen = null;
+    final args = call.arguments;
+    final uri = args is Map ? args['uri'] : null;
+    completer.complete(uri is String ? uri : null);
+  }
+
+  /// Whether the persistable read+write grant is still in effect.
+  static Future<bool> hasAccess(String uri) async {
+    try {
+      return await _channel.invokeMethod<bool>('hasAccess', {'uri': uri}) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// Encodes a vault reference so it survives app restarts.
+///
+/// Local vaults are plain paths; Android vaults are content URIs (already
+/// unique), so the JSON wrapper only needs to disambiguate.
+class VaultRef {
+  const VaultRef._(this.raw);
+
+  /// The stored value: a filesystem path or a `content://` URI.
+  final String raw;
+
+  static bool isSaf(String raw) => raw.startsWith('content://');
+
+  static String encode(String raw) {
+    // Paths could in theory start with anything; mark SAF explicitly.
+    if (isSaf(raw)) return raw; // content:// URIs are self-describing
+    return 'path:$raw';
+  }
+
+  static String? tryDecode(String? stored) {
+    if (stored == null || stored.isEmpty) return null;
+    if (stored.startsWith('content://')) return stored;
+    if (stored.startsWith('path:')) return stored.substring(5);
+    return stored; // legacy plain-path entries
+  }
+}

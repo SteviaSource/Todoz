@@ -3,16 +3,22 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../services/vault_backend.dart';
 import '../theme/app_theme.dart';
 
 enum VaultStatus { idle, picked, confirmed }
 
 /// First-run screen: the user picks their Obsidian vault. The app then
 /// creates `Todoz/` inside it and uses it as its backend.
+///
+/// On Android (including GrapheneOS) the folder is picked via the system
+/// Storage Access Framework and the grant persists; everywhere else the
+/// folder is used directly.
 class VaultSelectionScreen extends StatefulWidget {
   const VaultSelectionScreen({super.key, required this.onConfirmed});
 
-  /// Called with the chosen vault path once setup is done.
+  /// Called with the chosen vault reference (path, or `content://` URI on
+  /// Android) once setup is done.
   final void Function(String vaultPath) onConfirmed;
 
   @override
@@ -30,44 +36,88 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
     setState(() {
       _working = true;
       _error = null;
+      _status = VaultStatus.idle;
     });
+
     try {
-      final path = await FilePicker.getDirectoryPath(
-        dialogTitle: 'Choose your Obsidian vault',
-        initialDirectory: Directory.current.path,
-      );
-      if (path == null) return; // cancelled
-
-      final looksLikeObsidian =
-          File('$path/.obsidian').existsSync() || File('$path/.obsidian/app.json').existsSync();
-
-      if (!looksLikeObsidian) {
-        final ok = await _confirmNotObsidian(path);
-        if (ok != true) {
-          setState(() {
-            _working = false;
-          });
-          return;
-        }
+      if (Platform.isAndroid) {
+        await _pickViaSaf();
+      } else {
+        await _pickLocal();
       }
-
-      // Create the app's folder inside the vault — this is the backend.
-      final appRoot = Directory('$path/Todoz');
-      await appRoot.create(recursive: true);
-      await Directory('$path/Todoz/todos').create(recursive: true);
-
-      setState(() {
-        _pickedPath = path;
-        _looksLikeObsidian = looksLikeObsidian;
-        _status = VaultStatus.confirmed;
-        _working = false;
-      });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = '$e';
         _working = false;
       });
     }
+  }
+
+  /// Android: ACTION_OPEN_DOCUMENT_TREE via our plugin (works on GrapheneOS,
+  /// which has no "All files access" screen at all).
+  Future<void> _pickViaSaf() async {
+    final backend = await SafVaultBackend.pick();
+    if (backend == null) {
+      if (mounted) setState(() => _working = false);
+      return; // cancelled
+    }
+
+    final looksLikeObsidian = await backend.looksLikeObsidian();
+    if (!looksLikeObsidian) {
+      final ok = await _confirmNotObsidian(backend.description);
+      if (ok != true) {
+        if (mounted) setState(() => _working = false);
+        return;
+      }
+    }
+
+    // Create the app's folder inside the vault — this is the backend.
+    await backend.ensureTodosDir();
+
+    if (!mounted) return;
+    setState(() {
+      _pickedPath = backend.description;
+      _looksLikeObsidian = looksLikeObsidian;
+      _status = VaultStatus.confirmed;
+      _working = false;
+    });
+  }
+
+  /// Desktop: native folder picker + direct filesystem access.
+  Future<void> _pickLocal() async {
+    final path = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Choose your Obsidian vault',
+      initialDirectory: Directory.current.path,
+    );
+    if (path == null) {
+      if (mounted) setState(() => _working = false);
+      return; // cancelled
+    }
+
+    final looksLikeObsidian =
+        File('$path/.obsidian').existsSync() ||
+            File('$path/.obsidian/app.json').existsSync();
+
+    if (!looksLikeObsidian) {
+      final ok = await _confirmNotObsidian(path);
+      if (ok != true) {
+        if (mounted) setState(() => _working = false);
+        return;
+      }
+    }
+
+    // Create the app's folder inside the vault — this is the backend.
+    await Directory('$path/Todoz').create(recursive: true);
+    await Directory('$path/Todoz/todos').create(recursive: true);
+
+    if (!mounted) return;
+    setState(() {
+      _pickedPath = path;
+      _looksLikeObsidian = looksLikeObsidian;
+      _status = VaultStatus.confirmed;
+      _working = false;
+    });
   }
 
   Future<bool?> _confirmNotObsidian(String path) {

@@ -75,7 +75,7 @@ void main() {
         .writeAsStringSync(md);
 
     // …and the app reloads (dir watch or manual refresh).
-    repo.reload();
+    await repo.reload();
     expect(repo.todos, hasLength(2));
     final synced = repo.todos.firstWhere((t) => t.id == 'z9v2kx');
     expect(synced.title, 'Synced from laptop');
@@ -87,7 +87,7 @@ void main() {
     final repo = await VaultRepository.connect(tmp.path);
     File('${tmp.path}/Todoz/todos/manual-note.md')
         .writeAsStringSync('Pay the electric bill!');
-    repo.reload();
+    await repo.reload();
     expect(repo.todos, hasLength(1));
     expect(repo.todos.single.body, contains('electric bill'));
     repo.dispose();

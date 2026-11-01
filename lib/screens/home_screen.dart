@@ -1,14 +1,12 @@
+import 'dart:async'; // Add this import for Timer if not already present
 import 'package:flutter/material.dart';
+import 'package:todoz/services/vault_repository.dart';
 
 import '../dialogs/create_task_sheet.dart';
 import '../models/todo.dart';
-import '../services/vault_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/task_card.dart';
 
-/// The home/todo list screen. Reads and writes Markdown notes in
-/// `<vault>/Todoz/todos/`; a directory watch keeps the list in sync with
-/// external changes (another device, Obsidian, git).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -28,11 +26,20 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _searchCtrl = TextEditingController();
   String _query = '';
+  Timer? _debounce;
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _debounce?.cancel();
     super.dispose();
+  }
+
+  void _onSearchChanged(String v) {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 150), () {
+      setState(() => _query = v);
+    });
   }
 
   List<_Filtered> _filtered() {
@@ -137,10 +144,10 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Search bar, styled after the design.
+              // Search bar with debouncing to prevent UI jank
               TextField(
                 controller: _searchCtrl,
-                onChanged: (v) => setState(() => _query = v),
+                onChanged: _onSearchChanged,
                 decoration: InputDecoration(
                   hintText: 'Try to find task....',
                   prefixIcon: const Icon(Icons.search,
@@ -161,6 +168,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: ListenableBuilder(
                   listenable: widget.repo,
                   builder: (context, _) {
+                    final error = widget.repo.lastError;
+                    if (error != null) {
+                      return _AccessError(
+                        error: error,
+                        onRetry: widget.repo.reload,
+                        onSwitchVault: widget.onSwitchVault,
+                      );
+                    }
                     final items = _filtered();
                     if (widget.repo.todos.isEmpty) {
                       return _EmptyState(onAdd: _openCreate);
@@ -177,16 +192,20 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       );
                     }
-                    return ListView(
+                    // Optimized builder for smooth scrolling and performance
+                    return ListView.builder(
                       padding: EdgeInsets.zero,
-                      children: [
-                        for (final item in items)
-                          TaskCard(
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return RepaintBoundary(
+                          child: TaskCard(
                             todo: item.todo,
                             onToggle: () => widget.repo.toggle(item.todo),
                             onDelete: () => _confirmDelete(item.todo),
                           ),
-                      ],
+                        );
+                      },
                     );
                   },
                 ),
@@ -265,6 +284,80 @@ class _Filtered {
   _Filtered({required this.todo, required this.overdue});
   final Todo todo;
   final bool overdue;
+}
+
+class _AccessError extends StatelessWidget {
+  const _AccessError({
+    required this.error,
+    required this.onRetry,
+    required this.onSwitchVault,
+  });
+
+  final String error;
+  final VoidCallback onRetry;
+  final VoidCallback onSwitchVault;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: AppColors.cardHighlight,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.lock_outline,
+                  size: 40, color: AppColors.textSoft),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              "Can't read the vault",
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppColors.text,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Access to the vault folder was refused or the permission was '
+              'revoked. On Android, pick the vault again (Switch vault) to '
+              're-grant the folder. ($error)',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.muted, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton(
+                  onPressed: onSwitchVault,
+                  child: const Text('Switch vault'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _EmptyState extends StatelessWidget {
