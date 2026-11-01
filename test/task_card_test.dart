@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todoz/models/todo.dart';
+import 'package:todoz/theme/app_theme.dart';
+import 'package:todoz/widgets/task_card.dart';
+
+void main() {
+  Todo buildTodo({
+    TodoPriority priority = TodoPriority.none,
+    String category = '',
+    DateTime? due,
+    bool completed = false,
+  }) {
+    final now = DateTime.now();
+    return Todo(
+      id: 'abc123',
+      title: 'Seeded task',
+      body: 'Some notes',
+      category: category,
+      priority: priority,
+      due: due,
+      completed: completed,
+      created: now,
+      updated: now,
+    );
+  }
+
+  Widget wrap(Widget child) => MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(body: child),
+      );
+
+  testWidgets('TaskCard renders priority badge and due chip', (tester) async {
+    final now = DateTime.now();
+    final todo = buildTodo(
+      priority: TodoPriority.high,
+      category: 'Home',
+      due: DateTime(now.year, now.month, now.day, 9, 30),
+    );
+
+    await tester.pumpWidget(wrap(TaskCard(
+      todo: todo,
+      onToggle: () {},
+      onDelete: () {},
+      onTap: () {},
+    )));
+
+    expect(find.text('Seeded task'), findsOneWidget);
+    expect(find.text('HIGH'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Today · 9:30 AM'), findsOneWidget);
+  });
+
+  testWidgets('TaskCard tap fires onTap', (tester) async {
+    var tapped = false;
+    final todo = buildTodo();
+
+    await tester.pumpWidget(wrap(TaskCard(
+      todo: todo,
+      onToggle: () {},
+      onDelete: () {},
+      onTap: () => tapped = true,
+    )));
+
+    await tester.tap(find.byType(TaskCard));
+    await tester.pump();
+
+    expect(tapped, isTrue);
+  });
+
+  testWidgets('TaskCard renders a muted badge for the default priority',
+      (tester) async {
+    final todo = buildTodo();
+
+    await tester.pumpWidget(wrap(TaskCard(
+      todo: todo,
+      onToggle: () {},
+      onDelete: () {},
+      onTap: () {},
+    )));
+
+    expect(find.text('NONE'), findsOneWidget);
+  });
+}
