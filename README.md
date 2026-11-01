@@ -1,21 +1,36 @@
 # Listodo
 
+[![Build & Release](https://github.com/SteviaSource/Todoz/actions/workflows/release.yml/badge.svg)](https://github.com/SteviaSource/Todoz/actions/workflows/release.yml)
+[![GitHub release](https://img.shields.io/github/v/release/SteviaSource/Todoz?include_prereleases&label=latest%20build&style=flat-square)](https://github.com/SteviaSource/Todoz/releases/tag/latest-build)
+
 **Your todos, as plain Markdown — inside your Obsidian vault.**
 
-Listodo is a personal Flutter todo app with no database and no server. Every
-task is a `.md` note with YAML frontmatter, stored in a `Todoz/` folder inside
-your Obsidian vault. Point it at the same vault on another device and the same
-tasks appear — because *the vault is the app*.
+Listodo is a personal Flutter todo app with no database and no server. Every task is a `.md` note with YAML frontmatter stored in `<vault>/Todoz/todos/`. Point it at your vault on any device — *the vault is the app*.
+
+---
+
+## 📥 Download
+
+Get the latest build for your platform:
+
+* 🤖 **[Android APK](https://github.com/SteviaSource/Todoz/releases/download/latest-build/app-release.apk)** (or **[App Bundle](https://github.com/SteviaSource/Todoz/releases/download/latest-build/app-release.aab)**)
+* 🐧 **[Linux x64](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-linux-x64.zip)**
+* 🍎 **[macOS](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-macos.zip)**
+* 📱 **[iOS (Unsigned)](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-ios-unsigned.zip)**
+
+---
 
 ## ✨ Features
 
-- 🗂️ **Vault picker** — choose your Obsidian vault once; the app detects `.obsidian` and creates its `Todoz/todos/` folder
-- 📝 **Markdown as backend** — every todo is a real note: `title`, `category`, `due`, `completed`, timestamps, plus free-form Markdown body
-- 🔁 **Live sync** — directory watching + polling pick up edits made in Obsidian, on another device, or via git
-- 📱 **GrapheneOS-friendly** — Android access goes through the Storage Access Framework (no "All files access" permission needed)
-- 🌙 **Night mode** — dark theme extracted from the original design, purple + amber on deep purple-black
+- 🗂️ **Vault picker** — choose your Obsidian vault; the app auto-creates `Todoz/todos/`.
+- 📝 **Plain Markdown** — every todo is a real file with YAML frontmatter + body.
+- 🔁 **Live sync** — file watching + polling pick up edits made in Obsidian or via git.
+- 📱 **GrapheneOS-friendly** — uses Android Storage Access Framework (SAF); no "All files access" required.
+- 🌙 **Night mode** — dark theme design system in deep purple-black, purple, and amber.
 
-## 📄 A todo is a file
+---
+
+## 📄 File Format
 
 ```markdown
 ---
@@ -28,34 +43,26 @@ created: 2026-10-31T17:40:00.000
 updated: 2026-10-31T18:02:11.000
 ---
 Whole milk, not the expensive one.
+
 ```
 
-Edit it in Obsidian, delete it, move it to another device — Listodo follows
-the file, never the other way around.
+---
 
-## 🚀 Getting started
+## 🚀 Quick Start
 
 ```bash
 flutter pub get
-flutter run            # any desktop platform, or your device
+flutter run            # desktop or device
+
 ```
 
-First launch:
+1. **Choose vault folder** → select your Obsidian vault.
+2. Grant folder access (Android system picker).
+3. **Open Listodo** → manage your tasks.
 
-1. **Choose vault folder** → pick your Obsidian vault
-2. Grant folder access (Android system picker, permission persists)
-3. **Open Listodo** → create, complete and delete tasks
+---
 
 ## 🏗️ Architecture
-
-| Layer | File | Role |
-| --- | --- | --- |
-| Gate | `lib/main.dart` | Persists the vault choice, boots the right screen |
-| Model | `lib/models/todo.dart` | `Todo` ↔ Markdown/YAML frontmatter |
-| Backend | `lib/services/vault_backend.dart` | `LocalVaultBackend` (dart:io) / `SafVaultBackend` (Android SAF) |
-| Repository | `lib/services/vault_repository.dart` | CRUD + change watching + polling fallback |
-| UI | `lib/screens/`, `lib/widgets/`, `lib/dialogs/` | Vault picker, list, task card, create sheet |
-| Android | `android/.../VaultFilesPlugin.kt` | SAF list/read/write/delete over `content://` URIs |
 
 ```
 ┌────────────┐     reads/writes     ┌──────────────────────────────┐
@@ -65,22 +72,26 @@ First launch:
    Android: SAF (persistable URI)         │
                                           │
                                    Obsidian / git / any editor
+
 ```
+
+| Component | File | Role |
+| --- | --- | --- |
+| Gate | `lib/main.dart` | Persists vault choice & initial route |
+| Model | `lib/models/todo.dart` | `Todo` ↔ Markdown/YAML frontmatter |
+| Backend | `lib/services/vault_backend.dart` | `LocalVaultBackend` / `SafVaultBackend` |
+| Repository | `lib/services/vault_repository.dart` | State, CRUD, & sync loop |
+| Android | `VaultFilesPlugin.kt` | SAF file ops over method channel |
+
+---
 
 ## 🧪 Development
 
 ```bash
 flutter analyze        # must stay clean
-flutter test           # model, repository, and app-flow tests
+flutter test           # widget & unit tests
 flutter build apk      # Android release
+
 ```
 
-> **Note:** widget tests must pump with explicit durations — the
-> repository runs a 2-second polling timer, so `pumpAndSettle` never settles.
-
-## 📜 Project notes
-
-- Personal MVP: vault picker + todo list only
-- No third-party storage/permission dependencies (intentional)
-- See [AGENTS.md](AGENTS.md) for architecture invariants and hard-won
-  constraints (GrapheneOS, SAF, SDK pins)
+*See [AGENTS.md](AGENTS.md) for architectural invariants, performance rules, and SAF guidelines.*
