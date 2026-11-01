@@ -38,6 +38,27 @@ abstract class VaultBackend {
   Future<void> writeTodo(String fileName, String content);
   Future<void> deleteTodo(String fileName);
 
+  /// Reads [fileNames] from the todos folder, returning `name -> content`.
+  ///
+  /// Backends that cross a process boundary (Android SAF) should implement
+  /// this as a single batched round-trip: each individual [readTodo] is a
+  /// blocking platform-channel call, and N sequential ones freeze the
+  /// platform thread while the vault loads. The default implementation
+  /// reads the files concurrently.
+  Future<Map<String, String>> readTodosBulk(List<String> fileNames) async {
+    final contents = <String, String>{};
+    await Future.wait(
+      fileNames.map((name) async {
+        try {
+          contents[name] = await readTodo(name);
+        } catch (_) {
+          // Unreadable note: skip it, the batch still reports the rest.
+        }
+      }),
+    );
+    return contents;
+  }
+
   /// Filesystem change events, when available. Polling covers the rest.
   Stream<void> get changes => const Stream.empty();
 }
@@ -182,6 +203,24 @@ class SafVaultBackend extends VaultBackend {
     );
     if (content == null) throw StateError('read returned null for $fileName');
     return content;
+  }
+
+  /// One round-trip for the whole batch: the native side lists the folder
+  /// once and opens each file, so loading N todos costs 1 channel call +
+  /// 1 listing + N opens instead of N channel calls + 3N `findFile` IPCs.
+  @override
+  Future<Map<String, String>> readTodosBulk(List<String> fileNames) async {
+    if (fileNames.isEmpty) return const {};
+    final raw = await _channel.invokeMethod<dynamic>(
+      'readAll',
+      {'uri': uriString, 'path': 'Todoz/todos', 'names': fileNames},
+    );
+    if (raw is! Map) return const {};
+    return {
+      for (final e in raw.entries)
+        if (e.key is String && e.value is String)
+          e.key as String: e.value as String,
+    };
   }
 
   @override

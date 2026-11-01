@@ -58,29 +58,36 @@ class VaultRepository extends ChangeNotifier {
 
 
 
-  /// Re-reads the vault concurrently to avoid sequential platform channel bottlenecks.
+  /// Re-reads the vault with a single batched round-trip.
+  ///
+  /// On Android every platform-channel call is a blocking binder IPC on
+  /// the platform thread, so N per-file reads would serialize into seconds
+  /// of frozen input/rendering. [VaultBackend.readTodosBulk] collapses the
+  /// whole load into one call, and the change snapshot is derived from the
+  /// listing we already have (no second `listTodoFiles` round-trip).
   Future<void> reload() async {
     if (_isReloading || _disposed) return;
     _isReloading = true;
 
     final list = <Todo>[];
     String? error;
+    var snapshot = '';
     try {
       final entries = await backend.listTodoFiles();
-      
-      // Fetch all files concurrently using Future.wait instead of a sequential loop
-      final futures = entries.map((entry) async {
-        try {
-          final content = await backend.readTodo(entry.name);
-          return Todo.parse(content, fallback: entry.modified);
-        } catch (_) {
-          return null; // Skip malformed notes safely
-        }
-      });
+      snapshot = entries
+          .map((e) => '${e.name}:${e.modified.millisecondsSinceEpoch}')
+          .join('|');
 
-      final results = await Future.wait(futures);
-      for (final todo in results) {
-        if (todo != null) list.add(todo);
+      final contents =
+          await backend.readTodosBulk(entries.map((e) => e.name).toList());
+      for (final entry in entries) {
+        final content = contents[entry.name];
+        if (content == null) continue; // unreadable note — skip it
+        try {
+          list.add(Todo.parse(content, fallback: entry.modified));
+        } catch (_) {
+          // Skip malformed notes safely
+        }
       }
     } catch (e) {
       error = '$e';
@@ -92,7 +99,7 @@ class VaultRepository extends ChangeNotifier {
     list.sort(_sortTodos);
     _todos = list;
     _lastError = error;
-    _lastSnapshot = await _snapshotSafely();
+    if (snapshot.isNotEmpty) _lastSnapshot = snapshot;
     notifyListeners();
   }
 

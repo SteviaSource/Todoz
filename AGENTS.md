@@ -24,6 +24,33 @@ flutter build apk --release
 
 ```
 
+## Rules for AI agents (hard rules)
+
+* **No git commit/push.** AI models must not run `git commit`, `git push`,
+or any other mutating git operation. Staging is allowed only when the user
+asks; committing and pushing is done by the user.
+* **Run checks after every change:** after each code change, run
+`flutter analyze` (must stay clean — zero issues) and `flutter test`
+(all suites must pass) before considering the change done.
+* **100% test coverage for dart files:** every dart file must be covered by
+tests, and new or changed dart code ships with tests covering it. No
+untested dart files.
+* **Keep AGENTS.md current:** when a feature is done, or when the relevant
+parts (architecture, commands, constraints, known issues) change, update
+this file in the same change.
+
+## Flutter hot reload (official rule, Dart MCP server)
+
+Whenever you edit or modify any `.dart` file under `lib/` in this project:
+
+1. **When to skip**:
+   - Only trigger for edits under `lib/`. Do not trigger when modifying files in other directories (e.g. `test/**`, `integration_test/**`, `benchmark/**`, `test_driver/**`, `example/**`).
+   - Do not trigger when changes only affect comments, docstrings, or whitespace.
+2. **Discover & connect**: use the Dart MCP server (`list_running_apps` / `vm_service` / `dtd`) to find the active running app.
+3. **Trigger**:
+   - `hot_reload` immediately after changes to UI widgets (including `build` methods of stateful widgets) or simple methods.
+   - `hot_restart` if fundamental logic, state initialization (`initState`), global/static state, or `main()` was modified.
+
 ## Architecture
 
 ```
