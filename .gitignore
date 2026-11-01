@@ -7,6 +7,8 @@
 .atom/
 .build/
 .buildlog/
+.agents/
+skills-lock.json
 .history
 .svn/
 .swiftpm/

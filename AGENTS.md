@@ -24,6 +24,18 @@ flutter build apk --release
 
 ```
 
+## Flutter hot reload (official rule, Dart MCP server)
+
+Whenever you edit or modify any `.dart` file under `lib/` in this project:
+
+1. **When to skip**:
+   - Only trigger for edits under `lib/`. Do not trigger when modifying files in other directories (e.g. `test/**`, `integration_test/**`, `benchmark/**`, `test_driver/**`, `example/**`).
+   - Do not trigger when changes only affect comments, docstrings, or whitespace.
+2. **Discover & connect**: use the Dart MCP server (`list_running_apps` / `vm_service` / `dtd`) to find the active running app.
+3. **Trigger**:
+   - `hot_reload` immediately after changes to UI widgets (including `build` methods of stateful widgets) or simple methods.
+   - `hot_restart` if fundamental logic, state initialization (`initState`), global/static state, or `main()` was modified.
+
 ## Architecture
 
 ```
