@@ -1,6 +1,69 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
+
+/// Urgency / importance level of a todo.
+///
+/// Displayed as a badge pill and used to sort the main list:
+/// `TODAY` > `HIGH` > `MEDIUM` > `LOW` > `None`.
+enum TodoPriority {
+  none,
+  low,
+  medium,
+  high,
+  today;
+
+  /// Parses a frontmatter value (`low`, `HIGH`, …). Returns null when the
+  /// value is missing or unknown so callers can fall back to [TodoPriority.none].
+  static TodoPriority? tryParse(String? raw) {
+    if (raw == null) return null;
+    final normalized = raw.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    for (final p in TodoPriority.values) {
+      if (p.name == normalized) return p;
+    }
+    return null;
+  }
+
+  /// Badge label: `None`, `LOW`, `MEDIUM`, `HIGH`, `TODAY`.
+  String get label => name.toUpperCase();
+
+  /// Lower value = more urgent. Sorts first in the main list.
+  int get rank => switch (this) {
+        TodoPriority.today => 0,
+        TodoPriority.high => 1,
+        TodoPriority.medium => 2,
+        TodoPriority.low => 3,
+        TodoPriority.none => 4,
+      };
+
+  /// Badge pill color for this priority.
+  Color get badgeColor {
+    switch (this) {
+      case TodoPriority.low:
+        return AppColors.blue;
+      case TodoPriority.medium:
+        return AppColors.accent;
+      case TodoPriority.high:
+        return AppColors.orange;
+      case TodoPriority.today:
+        return AppColors.red;
+      case TodoPriority.none:
+        return AppColors.muted;
+    }
+  }
+
+  /// Text color that reads well on top of the (lighter) badge hues.
+  Color get badgeTextColor {
+    if (this == TodoPriority.medium || this == TodoPriority.low) {
+      return Colors.black87;
+    }
+    return Colors.white;
+  }
+}
+
 /// A single todo, persisted as one Markdown file with YAML frontmatter.
 ///
 /// ```markdown
@@ -8,6 +71,8 @@ import 'dart:math';
 /// id: k3x9qm
 /// title: Buy milk
 /// category: Personal
+/// priority: low
+/// space: Private
 /// due: 2026-11-01
 /// completed: false
 /// created: 2026-10-31T17:40:00.000
@@ -22,6 +87,8 @@ class Todo {
     this.body = '',
     this.category = '',
     this.due,
+    this.priority = TodoPriority.none,
+    this.space = 'Private',
     this.completed = false,
     required this.created,
     required this.updated,
@@ -29,9 +96,23 @@ class Todo {
 
   final String id;
   final String title;
+
+  /// Free-form Markdown notes for the task.
   final String body;
+
+  /// Free-form category label (legacy, free-text).
   final String category;
+
+  /// Due date; carries an optional time-of-day (hour/minute precision) when
+  /// set (e.g. `2026-11-02T09:30:00`). Date-only todos parse to midnight.
   final DateTime? due;
+
+  /// Urgency / importance badge value.
+  final TodoPriority priority;
+
+  /// Owner space of the task (e.g. `Private`, `Work`).
+  final String space;
+
   final bool completed;
   final DateTime created;
   final DateTime updated;
@@ -41,6 +122,9 @@ class Todo {
     String? title,
     String? body,
     String? category,
+    DateTime? due,
+    TodoPriority? priority,
+    String? space,
     bool? completed,
     DateTime? created,
     DateTime? updated,
@@ -51,6 +135,8 @@ class Todo {
       body: body ?? this.body,
       category: category ?? this.category,
       due: due,
+      priority: priority ?? this.priority,
+      space: space ?? this.space,
       completed: completed ?? this.completed,
       created: created ?? this.created,
       updated: updated ?? this.updated,
@@ -86,12 +172,20 @@ class Todo {
 
   static DateTime? _parseDate(String? v) {
     if (v == null || v.isEmpty) return null;
-    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(v.trim());
+    final t = v.trim();
+    // Accepts both date-only (`2026-11-02`) and date-time values
+    // (`2026-11-02T09:30:00`), defaulting the time to 00:00:00.
+    final iso = DateTime.tryParse(t);
+    if (iso != null) return iso;
+    final m =
+        RegExp(r'^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?').firstMatch(t);
     if (m == null) return null;
     return DateTime(
       int.parse(m.group(1)!),
       int.parse(m.group(2)!),
       int.parse(m.group(3)!),
+      int.tryParse(m.group(4) ?? '') ?? 0,
+      int.tryParse(m.group(5) ?? '') ?? 0,
     );
   }
 
@@ -138,6 +232,8 @@ class Todo {
       body: body,
       category: front['category'] ?? '',
       due: _parseDate(front['due']),
+      priority: TodoPriority.tryParse(front['priority']) ?? TodoPriority.none,
+      space: (front['space'] ?? '').isNotEmpty ? front['space']! : 'Private',
       completed: front['completed'] == 'true',
       created: DateTime.tryParse(front['created'] ?? '') ?? now,
       updated: DateTime.tryParse(front['updated'] ?? '') ?? now,
@@ -179,15 +275,24 @@ class Todo {
     return t;
   }
 
+  /// Formats the due date for the frontmatter: date-only when the time is
+  /// midnight, full ISO-8601 date-time when a time-of-day was set.
+  static String _formatDue(DateTime? due) {
+    if (due == null) return '""';
+    final isDateOnly = due.hour == 0 && due.minute == 0 && due.second == 0 && due.millisecond == 0;
+    final iso = due.toIso8601String();
+    return isDateOnly ? iso.substring(0, 10) : iso;
+  }
+
   String toMarkdown() {
     final buf = StringBuffer()
       ..writeln('---')
       ..writeln('id: $id')
       ..writeln('title: ${_escape(title)}')
       ..writeln('category: ${_escape(category)}')
-      ..writeln(
-        'due: ${due == null ? '""' : due!.toIso8601String().substring(0, 10)}',
-      )
+      ..writeln('priority: ${priority.name}')
+      ..writeln('space: ${_escape(space)}')
+      ..writeln('due: ${_formatDue(due)}')
       ..writeln('completed: $completed')
       ..writeln('created: ${created.toIso8601String()}')
       ..writeln('updated: ${updated.toIso8601String()}')
@@ -197,5 +302,27 @@ class Todo {
       buf.writeln(body.trim());
     }
     return buf.toString();
+  }
+
+  // ------------------------------------------------------------ comparison
+
+  /// Primary: open tasks first, then by priority (TODAY > HIGH > MEDIUM >
+  /// LOW > None), then by due date/time. Completed tasks sink to the bottom.
+  static int compareForDisplay(Todo a, Todo b) {
+    if (a.completed != b.completed) {
+      return a.completed ? 1 : -1;
+    }
+    final byPriority = a.priority.rank.compareTo(b.priority.rank);
+    if (byPriority != 0) return byPriority;
+    final aDue = a.due;
+    final bDue = b.due;
+    if (aDue == null && bDue == null) {
+      return b.updated.compareTo(a.updated);
+    }
+    if (aDue == null) return 1;
+    if (bDue == null) return -1;
+    final byDue = aDue.compareTo(bDue);
+    if (byDue != 0) return byDue;
+    return b.updated.compareTo(a.updated);
   }
 }

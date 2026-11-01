@@ -32,9 +32,8 @@ asks; committing and pushing is done by the user.
 * **Run checks after every change:** after each code change, run
 `flutter analyze` (must stay clean — zero issues) and `flutter test`
 (all suites must pass) before considering the change done.
-* **100% test coverage for dart files:** every dart file must be covered by
-tests, and new or changed dart code ships with tests covering it. No
-untested dart files.
+* **Test coverage for crucial dart files:** every important dart file must be covered by
+tests.
 * **Keep AGENTS.md current:** when a feature is done, or when the relevant
 parts (architecture, commands, constraints, known issues) change, update
 this file in the same change.

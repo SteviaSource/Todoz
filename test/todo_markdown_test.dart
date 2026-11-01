@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todoz/models/todo.dart';
+import 'package:todoz/theme/app_theme.dart';
 
 void main() {
   group('Todo markdown round-trip', () {
@@ -77,6 +79,114 @@ void main() {
         updated: DateTime(2026, 1, 1),
       );
       expect(todo.fileName, 'buy-milk-k3x9qm.md');
+    });
+
+    test('priority, space and due-with-time round-trip', () {
+      final todo = Todo(
+        id: 'p1x2y3',
+        title: 'Ship it',
+        body: 'Ship notes',
+        category: 'Dev',
+        priority: TodoPriority.high,
+        space: 'Work',
+        due: DateTime(2026, 11, 2, 9, 30),
+        created: DateTime(2026, 11, 1),
+        updated: DateTime(2026, 11, 1, 8),
+      );
+
+      final md = todo.toMarkdown();
+      expect(md, contains('priority: high'));
+      expect(md, contains('space: Work'));
+      expect(md, contains('due: 2026-11-02T09:30:00.000'));
+
+      final back = Todo.parse(md, fallback: todo.created);
+      expect(back.priority, TodoPriority.high);
+      expect(back.space, 'Work');
+      expect(back.due, DateTime(2026, 11, 2, 9, 30));
+    });
+
+    test('defaults for missing frontmatter', () {
+      final todo = Todo(id: 'x1x2x3', title: 'Bare task', created: DateTime(2026, 1, 1), updated: DateTime(2026, 1, 1));
+      expect(todo.priority, TodoPriority.none);
+      expect(todo.space, 'Private');
+      expect(todo.due, isNull);
+
+      final back = Todo.parse(todo.toMarkdown(), fallback: todo.created);
+      expect(back.priority, TodoPriority.none);
+      expect(back.space, 'Private');
+      expect(back.due, isNull);
+    });
+  });
+
+  group('TodoPriority', () {
+    test('parses case-insensitive frontmatter values', () {
+      expect(TodoPriority.tryParse('high'), TodoPriority.high);
+      expect(TodoPriority.tryParse('HIGH'), TodoPriority.high);
+      expect(TodoPriority.tryParse(' low '), TodoPriority.low);
+      expect(TodoPriority.tryParse(''), isNull);
+      expect(TodoPriority.tryParse(null), isNull);
+      expect(TodoPriority.tryParse('bogus'), isNull);
+    });
+
+    test('ranks today above high above medium above low above none', () {
+      expect(TodoPriority.values.map((p) => p.rank).toList(),
+          [4, 3, 2, 1, 0]);
+      expect(TodoPriority.today.rank < TodoPriority.high.rank, isTrue);
+      expect(TodoPriority.high.rank < TodoPriority.medium.rank, isTrue);
+      expect(TodoPriority.medium.rank < TodoPriority.low.rank, isTrue);
+      expect(TodoPriority.low.rank < TodoPriority.none.rank, isTrue);
+    });
+
+    test('badge colors follow the urgency palette', () {
+      expect(TodoPriority.none.badgeColor, AppColors.muted);
+      expect(TodoPriority.low.badgeColor, AppColors.blue);
+      expect(TodoPriority.medium.badgeColor, AppColors.accent);
+      expect(TodoPriority.high.badgeColor, AppColors.orange);
+      expect(TodoPriority.today.badgeColor, AppColors.red);
+      expect(TodoPriority.low.badgeTextColor, Colors.black87);
+      expect(TodoPriority.medium.badgeTextColor, Colors.black87);
+      expect(TodoPriority.high.badgeTextColor, Colors.white);
+      expect(TodoPriority.today.badgeTextColor, Colors.white);
+    });
+  });
+
+  group('Todo.compareForDisplay', () {
+    Todo make({
+      required String id,
+      TodoPriority priority = TodoPriority.none,
+      DateTime? due,
+      bool completed = false,
+      DateTime? updated,
+    }) {
+      final now = DateTime(2026, 11, 1, 9);
+      return Todo(
+        id: id,
+        title: 'Task $id',
+        priority: priority,
+        due: due,
+        completed: completed,
+        created: now,
+        updated: updated ?? now,
+      );
+    }
+
+    test('open tasks come before completed ones', () {
+      final open = make(id: 'o1');
+      final done = make(id: 'd1', completed: true);
+      expect(Todo.compareForDisplay(open, done), isNegative);
+      expect(Todo.compareForDisplay(done, open), isPositive);
+    });
+
+    test('sorts by priority before due date', () {
+      final low = make(id: 'l1', priority: TodoPriority.low, due: DateTime(2026, 10, 1));
+      final high = make(id: 'h1', priority: TodoPriority.high, due: DateTime(2026, 12, 1));
+      expect(Todo.compareForDisplay(high, low), isNegative);
+    });
+
+    test('sorts by due time within the same priority', () {
+      final earlier = make(id: 'e1', due: DateTime(2026, 11, 1, 8));
+      final later = make(id: 'l1', due: DateTime(2026, 11, 1, 17));
+      expect(Todo.compareForDisplay(earlier, later), isNegative);
     });
   });
 }

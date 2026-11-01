@@ -1,4 +1,5 @@
-import 'dart:async'; // Add this import for Timer if not already present
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:todoz/services/vault_repository.dart';
 
@@ -6,6 +7,7 @@ import '../dialogs/create_task_sheet.dart';
 import '../models/todo.dart';
 import '../theme/app_theme.dart';
 import '../widgets/task_card.dart';
+import '../widgets/task_detail_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -23,16 +25,39 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   final _searchCtrl = TextEditingController();
   String _query = '';
   Timer? _debounce;
 
+  late final TabController _tabs;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: widget.repo.spaces.length, vsync: this);
+    _tabs.addListener(_onTabChanged);
+  }
+
   @override
   void dispose() {
+    _tabs.dispose();
     _searchCtrl.dispose();
     _debounce?.cancel();
     super.dispose();
+  }
+
+  void _onTabChanged() => setState(() {});
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Keep the tab bar length in sync when new spaces are registered.
+    if (oldWidget.repo.spaces.length != widget.repo.spaces.length) {
+      _tabs.dispose();
+      _tabs = TabController(length: widget.repo.spaces.length, vsync: this);
+      _tabs.addListener(_onTabChanged);
+    }
   }
 
   void _onSearchChanged(String v) {
@@ -42,27 +67,23 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  List<_Filtered> _filtered() {
+  /// Todos for the currently selected space, filtered by the search query
+  /// and sorted for display (priority first, then due date/time, open
+  /// tasks above completed ones).
+  List<Todo> _filtered() {
     final q = _query.trim().toLowerCase();
-    return widget.repo.todos
+    final space = widget.repo.spaces[_tabs.index];
+    var todos = widget.repo.todos
+        .where((t) => t.space == space)
+        .toList();
+    final matches = todos
         .where((t) => q.isEmpty ||
             t.title.toLowerCase().contains(q) ||
             t.body.toLowerCase().contains(q) ||
             t.category.toLowerCase().contains(q))
-        .map((t) => _Filtered(todo: t, overdue: _isOverdue(t)))
-        .toList()
-      ..sort((a, b) {
-        if (a.overdue != b.overdue) return a.overdue ? -1 : 1;
-        return 0;
-      });
-  }
-
-  bool _isOverdue(Todo t) {
-    final d = t.due;
-    if (d == null || t.completed) return false;
-    final today = DateTime(DateTime.now().year, DateTime.now().month,
-        DateTime.now().day);
-    return d.isBefore(today);
+        .toList();
+    matches.sort(Todo.compareForDisplay);
+    return matches;
   }
 
   Future<void> _confirmDelete(Todo t) async {
@@ -144,7 +165,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Search bar with debouncing to prevent UI jank
+              TabBar(
+                controller: _tabs,
+                tabs: [
+                  for (final s in widget.repo.spaces) Tab(text: s),
+                ],
+              ),
               TextField(
                 controller: _searchCtrl,
                 onChanged: _onSearchChanged,
@@ -177,36 +203,39 @@ class _HomeScreenState extends State<HomeScreen> {
                       );
                     }
                     final items = _filtered();
-                    if (widget.repo.todos.isEmpty) {
-                      return _EmptyState(onAdd: _openCreate);
-                    }
-                    if (items.isEmpty) {
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(
-                            'No tasks match “$_query”.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: AppColors.muted),
-                          ),
-                        ),
-                      );
-                    }
-                    // Optimized builder for smooth scrolling and performance
-                    return ListView.builder(
-                      padding: EdgeInsets.zero,
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        return RepaintBoundary(
-                          child: TaskCard(
-                            todo: item.todo,
-                            onToggle: () => widget.repo.toggle(item.todo),
-                            onDelete: () => _confirmDelete(item.todo),
+                    final inSpace =
+                        widget.repo.todos.where((t) => t.space == widget.repo.spaces[_tabs.index]).isNotEmpty;
+                    if (inSpace) {
+                      if (items.isEmpty) {
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              'No tasks match “$_query”.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: AppColors.muted),
+                            ),
                           ),
                         );
-                      },
-                    );
+                      }
+                      // Optimized builder for smooth scrolling and performance
+                      return ListView.builder(
+                        padding: EdgeInsets.zero,
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          return RepaintBoundary(
+                            child: TaskCard(
+                              todo: item,
+                              onToggle: () => widget.repo.toggle(item),
+                              onDelete: () => _confirmDelete(item),
+                              onTap: () => _showTaskDetail(item),
+                            ),
+                          );
+                        },
+                      );
+                    }
+                    return _EmptyState(onAdd: _openCreate);
                   },
                 ),
               ),
@@ -226,6 +255,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  void _showTaskDetail(Todo todo) {
+    showTaskDetailSheet(context, widget.repo, todo);
   }
 
   void _openCreate() {
@@ -278,12 +311,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
-
-class _Filtered {
-  _Filtered({required this.todo, required this.overdue});
-  final Todo todo;
-  final bool overdue;
 }
 
 class _AccessError extends StatelessWidget {

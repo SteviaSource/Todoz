@@ -10,6 +10,9 @@ class AppColors {
   static const Color primary = Color(0xFF9B60F7); // purple
   static const Color primaryDark = Color(0xFF7633DF);
   static const Color accent = Color(0xFFF8CD7A); // amber
+  static const Color blue = Color(0xFF4D9CF9);
+  static const Color orange = Color(0xFFFFA940);
+  static const Color red = Color(0xFFFF5C5C);
   static const Color border = Color(0xFF3A3A3A);
   static const Color muted = Color(0xFF616161);
   static const Color text = Color(0xFFFFFFFF);

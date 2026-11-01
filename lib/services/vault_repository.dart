@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/todo.dart';
+import '../services/notification_service.dart';
 import 'vault_backend.dart';
-
 
 /// Loads, saves and watches todos stored as `.md` notes in the vault.
 ///
@@ -21,7 +21,6 @@ class VaultRepository extends ChangeNotifier {
 
   Timer? _changeDebounceTimer;
 
-
   List<Todo> _todos = const [];
   String? _lastError;
   bool _disposed = false;
@@ -30,7 +29,13 @@ class VaultRepository extends ChangeNotifier {
   Timer? _pollTimer;
   String _lastSnapshot = '';
 
+  /// The spaces (e.g. `Private`, `Work`) todos can be filed under.
+  final Set<String> _spaces = {'Private', 'Work'};
+
   List<Todo> get todos => List.unmodifiable(_todos);
+
+  /// Known spaces, sorted for the space tab bar.
+  List<String> get spaces => _spaces.toList()..sort();
 
   /// Last access problem, if any (e.g. lost SAF permission on Android).
   String? get lastError => _lastError;
@@ -55,8 +60,6 @@ class VaultRepository extends ChangeNotifier {
       vaultRef.startsWith('content://')
           ? SafVaultBackend(vaultRef)
           : LocalVaultBackend(vaultRef);
-
-
 
   /// Re-reads the vault with a single batched round-trip.
   ///
@@ -96,7 +99,7 @@ class VaultRepository extends ChangeNotifier {
     }
 
     if (_disposed) return;
-    list.sort(_sortTodos);
+    list.sort(Todo.compareForDisplay);
     _todos = list;
     _lastError = error;
     if (snapshot.isNotEmpty) _lastSnapshot = snapshot;
@@ -114,6 +117,14 @@ class VaultRepository extends ChangeNotifier {
     }
   }
 
+  /// Registers a new todo space (e.g. when a task is filed under one).
+  void addSpace(String space) {
+    final normalized = space.trim();
+    if (normalized.isEmpty) return;
+    _spaces.add(normalized);
+    notifyListeners();
+  }
+
   // ------------------------------------------------------------ mutations
 
   Future<Todo> create({
@@ -121,6 +132,8 @@ class VaultRepository extends ChangeNotifier {
     String body = '',
     String category = '',
     DateTime? due,
+    TodoPriority priority = TodoPriority.none,
+    String space = 'Private',
   }) async {
     final now = DateTime.now();
     final todo = Todo(
@@ -129,6 +142,8 @@ class VaultRepository extends ChangeNotifier {
       body: body,
       category: category,
       due: due,
+      priority: priority,
+      space: space,
       completed: false,
       created: now,
       updated: now,
@@ -142,6 +157,7 @@ class VaultRepository extends ChangeNotifier {
       notifyListeners();
       rethrow;
     }
+    unawaited(NotificationService.schedule(todo));
     return todo;
   }
 
@@ -158,13 +174,22 @@ class VaultRepository extends ChangeNotifier {
       notifyListeners();
       rethrow;
     }
+    unawaited(NotificationService.schedule(updated));
   }
 
-  Future<void> toggle(Todo todo) => save(todo.copyWith(completed: !todo.completed));
+  Future<void> toggle(Todo todo) async {
+    final completed = !todo.completed;
+    await save(todo.copyWith(completed: completed));
+    if (completed) {
+      unawaited(NotificationService.cancel(todo.id));
+    } else {
+      unawaited(NotificationService.schedule(todo));
+    }
+  }
 
   Future<void> delete(Todo todo) async {
     _todos = [for (final t in _todos) if (t.id != todo.id) t];
-    notifyListeners();
+    unawaited(NotificationService.cancel(todo.id));
     try {
       await backend.deleteTodo(todo.fileName);
     } catch (e) {
@@ -175,7 +200,6 @@ class VaultRepository extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------ sync loop
-
 
   void _startSyncing() {
     try {
@@ -208,7 +232,7 @@ class VaultRepository extends ChangeNotifier {
       await reload();
     }
 
-@override
+  @override
   void dispose() {
     _pollTimer?.cancel();
     _changeDebounceTimer?.cancel();
@@ -217,14 +241,8 @@ class VaultRepository extends ChangeNotifier {
     super.dispose();
   }
 
-  static int _sortTodos(Todo a, Todo b) {
-    if (a.completed != b.completed) {
-      return a.completed ? 1 : -1; // open tasks first
-    }
-    if (a.due != null && b.due != null) {
-      final byDue = a.due!.compareTo(b.due!);
-      if (byDue != 0) return byDue;
-    }
-    return b.updated.compareTo(a.updated);
-  }
+  /// Sorts todos for the main list: open tasks first, then by priority
+  /// (`TODAY` > `HIGH` > `MEDIUM` > `LOW` > `None`), then by due
+  /// date/time; completed tasks sink to the bottom.
+  static int compareTodos(Todo a, Todo b) => Todo.compareForDisplay(a, b);
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,12 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/vault_selection_screen.dart';
+import 'services/notification_service.dart';
 import 'services/vault_backend.dart';
 import 'services/vault_repository.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(NotificationService.initialize());
   runApp(const ListodoApp());
 }
 
