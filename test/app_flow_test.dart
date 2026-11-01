@@ -17,7 +17,7 @@ void main() {
     expect(find.text('Choose vault folder'), findsOneWidget);
   });
 
-  testWidgets('boots straight to the todo list for an existing vault',
+testWidgets('boots straight to the todo list for an existing vault',
       (tester) async {
     final vault = Directory.systemTemp.createTempSync('listodo-wtest-');
     Directory('${vault.path}/Todoz/todos').createSync(recursive: true);
@@ -28,12 +28,15 @@ void main() {
     );
 
     SharedPreferences.setMockInitialValues({'vault_path': vault.path});
-    await tester.pumpWidget(const ListodoApp());
-    // pumpAndSettle would never settle: the repo keeps a 2s poll timer.
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
+    
+    // Run real async file I/O and app boot inside runAsync
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const ListodoApp());
+      await Future.delayed(const Duration(milliseconds: 200));
+    });
+    
+    // Re-render widget tree with loaded state
+    await tester.pump();
 
     expect(find.text('Seeded task'), findsOneWidget);
     expect(find.text('New task'), findsWidgets);
