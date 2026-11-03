@@ -31,19 +31,29 @@ ThemeData appTheme() {
   );
 
   return ThemeData(
+    // Full Material 3 configuration.
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.background,
-    cardColor: AppColors.card,
+    cardTheme: CardThemeData(
+      color: AppColors.card,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      margin: EdgeInsets.zero,
+    ),
+    dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.background,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       centerTitle: false,
+      scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
         color: AppColors.text,
-        fontSize: 20,
+        fontSize: 22,
         fontWeight: FontWeight.w700,
         fontFamily: 'Roboto',
       ),
@@ -51,29 +61,70 @@ ThemeData appTheme() {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.surface,
-      hintStyle: const TextStyle(color: AppColors.muted),
+      hintStyle: TextStyle(color: AppColors.muted),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(24),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(24),
-        borderSide: const BorderSide(color: AppColors.border),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(24),
-        borderSide: const BorderSide(color: AppColors.primary),
+        borderSide: BorderSide(color: AppColors.primary),
       ),
+      contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 14),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: AppColors.card,
       selectedColor: AppColors.accent,
-      side: const BorderSide(color: AppColors.border),
-      labelStyle: const TextStyle(color: AppColors.text),
+      side: BorderSide(color: AppColors.border),
+      labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
     ),
-    snackBarTheme: const SnackBarThemeData(
+    snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: AppColors.card,
+      contentTextStyle: TextStyle(color: AppColors.text, fontSize: 14),
+      actionTextColor: AppColors.accent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.card,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+      ),
+      titleTextStyle: TextStyle(
+        color: AppColors.text,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+      ),
+      contentTextStyle: TextStyle(
+        color: AppColors.textSoft,
+        fontSize: 14,
+        height: 1.5,
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: AppColors.surface,
+      modalBackgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: AppColors.primary,
+    ),
+    timePickerTheme: TimePickerThemeData(
+      dialBackgroundColor: AppColors.surface,
+      dialTextColor: AppColors.text,
+      dayPeriodTextColor: AppColors.accent,
     ),
   );
 }

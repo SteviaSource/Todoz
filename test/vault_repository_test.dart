@@ -8,7 +8,7 @@ void main() {
   late Directory tmp;
 
   setUp(() async {
-    tmp = await Directory.systemTemp.createTemp('listodo-vault-');
+    tmp = await Directory.systemTemp.createTemp('todoz-vault-');
   });
 
   tearDown(() async {

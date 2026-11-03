@@ -1,11 +1,11 @@
-# Listodo
+# TODOZ
 
 [![Build & Release](https://github.com/SteviaSource/Todoz/actions/workflows/release.yml/badge.svg)](https://github.com/SteviaSource/Todoz/actions/workflows/release.yml)
 [![GitHub release](https://img.shields.io/github/v/release/SteviaSource/Todoz?include_prereleases&label=latest%20build&style=flat-square)](https://github.com/SteviaSource/Todoz/releases/tag/latest-build)
 
 **Your todos, as plain Markdown — inside your Obsidian vault.**
 
-Listodo is a personal Flutter todo app with no database and no server. Every task is a `.md` note with YAML frontmatter stored in `<vault>/Todoz/todos/`. Point it at your vault on any device — *the vault is the app*.
+TODOZ is a personal Flutter todo app with no database and no server. Every task is a `.md` note with YAML frontmatter stored in `<vault>/Todoz/todos/`. Point it at your vault on any device — *the vault is the app*.
 
 ---
 
@@ -58,7 +58,7 @@ flutter run            # desktop or device
 
 1. **Choose vault folder** → select your Obsidian vault.
 2. Grant folder access (Android system picker).
-3. **Open Listodo** → manage your tasks.
+3. **Open TODOZ** → manage your tasks.
 
 ---
 
@@ -66,7 +66,7 @@ flutter run            # desktop or device
 
 ```
 ┌────────────┐     reads/writes     ┌──────────────────────────────┐
-│  Listodo   │ ◄──────────────────► │  <vault>/Todoz/todos/*.md    │
+│  TODOZ   │ ◄──────────────────► │  <vault>/Todoz/todos/*.md    │
 └────────────┘                      └──────────────────────────────┘
    desktop: dart:io                       ▲
    Android: SAF (persistable URI)         │
