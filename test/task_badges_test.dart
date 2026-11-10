@@ -94,12 +94,12 @@ void main() {
       expect(find.text('Today · 9:30 AM'), findsOneWidget);
     });
 
-    test('dueLabel formats today / tomorrow / overdue / future', () {
+    test('dueLabel formats today / tomorrow / yesterday / future', () {
       final now = DateTime(2026, 11, 1, 12);
       expect(TaskDueChip.dueLabel(DateTime(2026, 11, 1), now), 'Today');
       expect(TaskDueChip.dueLabel(DateTime(2026, 11, 2), now), 'Tomorrow');
       expect(TaskDueChip.dueLabel(DateTime(2026, 10, 31), now), 'Yesterday');
-      expect(TaskDueChip.dueLabel(DateTime(2026, 10, 25), now), '7d overdue');
+      expect(TaskDueChip.dueLabel(DateTime(2026, 10, 25), now), 'Oct 25');
       expect(TaskDueChip.dueLabel(DateTime(2026, 11, 30), now), 'Nov 30');
     });
   });

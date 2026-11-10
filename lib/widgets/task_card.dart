@@ -58,14 +58,33 @@ class TaskCard extends StatefulWidget {
   State<TaskCard> createState() => _TaskCardState();
 }
 
-class _TaskCardState extends State<TaskCard> {
+class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
   Set<AttachmentBadgeType> _badgeTypes = const {};
   bool _deleteHapticFired = false;
+  late AnimationController _pulseCtrl;
+  late Animation<double> _pulseAnim;
 
   @override
   void initState() {
     super.initState();
+    // Shimmer sweep: moves a red glow across the card every 2 seconds
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    );
+    _pulseAnim = Tween<double>(begin: -2.0, end: 4.0).animate(
+      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
+    );
+    if (widget.todo.isOverdue) {
+      _pulseCtrl.repeat();
+    }
     _loadAttachmentTypes();
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadAttachmentTypes() async {
@@ -86,6 +105,13 @@ class _TaskCardState extends State<TaskCard> {
   @override
   void didUpdateWidget(TaskCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final wasOverdue = oldWidget.todo.isOverdue;
+    final isOverdue = widget.todo.isOverdue;
+    if (isOverdue && !wasOverdue) {
+      _pulseCtrl.repeat();
+    } else if (!isOverdue && wasOverdue) {
+      _pulseCtrl.stop();
+    }
     if (oldWidget.todo.id != widget.todo.id) {
       _badgeTypes = const {};
       _loadAttachmentTypes();
@@ -99,12 +125,85 @@ class _TaskCardState extends State<TaskCard> {
     ColorScheme scheme,
     BuildContext context,
   ) {
+    final overdue = todo.isOverdue;
+    final card = _buildMultiSelectCardContent(todo, isToday, scheme, context);
+    final bg = todo.completed
+        ? scheme.surfaceContainerHighest
+        : overdue
+            ? const Color(0xFFFF8A80).withValues(alpha: 0.15)
+            : scheme.primaryContainer.withValues(alpha: 0.15);
+    if (overdue) {
+      return AnimatedBuilder(
+        animation: _pulseAnim,
+        builder: (context, child) {
+          return Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: child,
+              ),
+              // Shimmer overlay (ignorePointer so taps reach the InkWell below)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          const Color(0x00FF8A80),
+                          const Color(0x00FF8A80),
+                          const Color(0x1AFF8A80),
+                          const Color(0x33FF8A80),
+                          const Color(0x1AFF8A80),
+                          const Color(0x00FF8A80),
+                          const Color(0x00FF8A80),
+                        ],
+                        stops: const [0.0, 0.35, 0.45, 0.5, 0.55, 0.65, 1.0],
+                        transform: _SlidingGradientTransform(offset: _pulseAnim.value),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        child: card,
+      );
+    }
+    // Non-overdue: same container, no shimmer
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: card,
+    );
+  }
+
+  /// Inner content of multi-select card (without decoration wrapper).
+  Widget _buildMultiSelectCardContent(
+    Todo todo,
+    bool isToday,
+    ColorScheme scheme,
+    BuildContext context,
+  ) {
     return InkWell(
       onTap: widget.onToggleSelection,
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        margin: EdgeInsets.zero,
+        padding: EdgeInsets.zero,
         decoration: BoxDecoration(
           color: widget.isSelected
               ? scheme.primaryContainer.withValues(alpha: 0.3)
@@ -112,9 +211,6 @@ class _TaskCardState extends State<TaskCard> {
                   ? scheme.surfaceContainerHighest
                   : scheme.primaryContainer.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(16),
-          border: widget.isSelected
-              ? Border.all(color: scheme.primary, width: 1.5)
-              : null,
         ),
         child: Row(
           children: [
@@ -179,7 +275,7 @@ class _TaskCardState extends State<TaskCard> {
                         ),
                       if (todo.category.isNotEmpty)
                         TaskInfoChip(label: todo.category),
-                      TaskPriorityBadge(priority: todo.priority),
+                      TaskPriorityBadge(priority: todo.priority, isOverdue: todo.isOverdue),
                       ..._badgeTypes.map((type) => TaskAttachmentBadge(type: type)),
                     ],
                   ),
@@ -262,88 +358,169 @@ class _TaskCardState extends State<TaskCard> {
         ),
         child: const Icon(Icons.delete_outline, color: Colors.redAccent),
       ),
-      child: InkWell(
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: todo.completed ? scheme.surfaceContainerHighest : scheme.primaryContainer.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
+      child: _buildNormalCardChild(todo, scheme, context),
+    );
+  }
+
+  /// Builds the normal card InkWell, wrapped in AnimatedBuilder when overdue.
+  Widget _buildNormalCardChild(Todo todo, ColorScheme scheme, BuildContext context) {
+    final overdue = todo.isOverdue;
+    final child = _buildNormalCardInner(todo, scheme, context);
+    final bg = todo.completed
+        ? scheme.surfaceContainerHighest
+        : overdue
+            ? const Color(0xFFFF8A80).withValues(alpha: 0.15)
+            : scheme.primaryContainer.withValues(alpha: 0.15);
+    if (overdue) {
+      return AnimatedBuilder(
+        animation: _pulseAnim,
+        builder: (context, _) {
+          return Stack(
+            clipBehavior: Clip.hardEdge,
             children: [
-              IconButton(
-                onPressed: () {
-                  AppFeedback.medium();
-                  widget.onToggle();
-                },
-                icon: todo.completed
-                    ? Icon(Icons.check_circle,
-                        color: scheme.primary, size: 28)
-                    : Icon(Icons.radio_button_unchecked,
-                        color: scheme.outline, size: 28),
-                visualDensity: VisualDensity.compact,
-                tooltip: todo.completed ? 'Mark as not done' : 'Mark as done',
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: child,
               ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      todo.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: todo.completed ? scheme.outline : scheme.onSurface,
-                        decoration:
-                            todo.completed ? TextDecoration.lineThrough : null,
+              // Shimmer overlay (ignorePointer so taps reach the InkWell below)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          const Color(0x00FF8A80),
+                          const Color(0x00FF8A80),
+                          const Color(0x1AFF8A80),
+                          const Color(0x33FF8A80),
+                          const Color(0x1AFF8A80),
+                          const Color(0x00FF8A80),
+                          const Color(0x00FF8A80),
+                        ],
+                        stops: const [0.0, 0.35, 0.45, 0.5, 0.55, 0.65, 1.0],
+                        transform: _SlidingGradientTransform(offset: _pulseAnim.value),
                       ),
                     ),
-                    if (todo.body.trim().isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        todo.body.trim().split('\n').first,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (todo.due != null)
-                          TaskDueChip(
-                            todo: todo,
-                            now: now,
-                            hot: isToday ||
-                                (todo.due!.isBefore(
-                                        DateTime(now.year, now.month, now.day)) &&
-                                    !todo.completed),
-                          ),
-                        if (todo.category.isNotEmpty)
-                          TaskInfoChip(label: todo.category),
-                        TaskPriorityBadge(priority: todo.priority),
-                        ..._badgeTypes.map((type) => TaskAttachmentBadge(type: type)),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],
-          ),
+          );
+        },
+      );
+    }
+    // Non-overdue: same container, no shimmer
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
+    );
+  }
+
+  /// Inner content of normal card (InkWell with zero-margin Container).
+  Widget _buildNormalCardInner(Todo todo, ColorScheme scheme, BuildContext context) {
+    final now = DateTime.now();
+    final isToday = todo.due != null &&
+        DateTime(now.year, now.month, now.day) ==
+            DateTime(todo.due!.year, todo.due!.month, todo.due!.day);
+    return InkWell(
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        margin: EdgeInsets.zero,
+        padding: EdgeInsets.zero,
+        child: Row(
+          children: [
+            IconButton(
+              onPressed: () {
+                AppFeedback.medium();
+                widget.onToggle();
+              },
+              icon: todo.completed
+                  ? Icon(Icons.check_circle, color: scheme.primary, size: 28)
+                  : Icon(Icons.radio_button_unchecked, color: scheme.outline, size: 28),
+              visualDensity: VisualDensity.compact,
+              tooltip: todo.completed ? 'Mark as not done' : 'Mark as done',
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    todo.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: todo.completed ? scheme.outline : scheme.onSurface,
+                      decoration: todo.completed ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  if (todo.body.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      todo.body.trim().split('\n').first,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (todo.due != null)
+                        TaskDueChip(
+                          todo: todo,
+                          now: now,
+                          hot: isToday ||
+                              (todo.due!.isBefore(
+                                      DateTime(now.year, now.month, now.day)) &&
+                                  !todo.completed),
+                        ),
+                      if (todo.category.isNotEmpty)
+                        TaskInfoChip(label: todo.category),
+                      TaskPriorityBadge(priority: todo.priority, isOverdue: todo.isOverdue),
+                      ..._badgeTypes.map((type) => TaskAttachmentBadge(type: type)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
+  }
+}
+
+/// Gradient transform that slides a linear gradient horizontally.
+class _SlidingGradientTransform extends GradientTransform {
+  final double offset;
+
+  const _SlidingGradientTransform({required this.offset});
+
+  @override
+  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
+    return Matrix4.translationValues(offset * (bounds.width + 200), 0, 0);
   }
 }
