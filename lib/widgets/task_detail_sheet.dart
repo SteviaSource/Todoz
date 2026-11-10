@@ -6,6 +6,7 @@ import '../dialogs/notes_editor_dialog.dart';
 import '../models/todo.dart';
 import '../services/vault_repository.dart';
 import '../theme/app_theme.dart';
+import 'link_preview.dart';
 import 'markdown_body.dart';
 import 'task_badges.dart';
 
@@ -154,8 +155,10 @@ class _TaskDetailFullscreenDialogState
               ),
               const SizedBox(height: 16),
             ],
-            // Notes
+            // Links extracted from notes
+            LinkPreviews(text: todo.body),
             if (todo.body.trim().isNotEmpty) ...[
+              const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -356,7 +359,10 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                 ),
                 const SizedBox(height: 16),
               ],
+              // Links extracted from notes
+              LinkPreviews(text: todo.body),
               if (todo.body.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
