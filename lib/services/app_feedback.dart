@@ -39,4 +39,15 @@ class AppFeedback {
       HapticFeedback.mediumImpact();
     });
   }
+
+  /// A "womp womp" descending double-tap pattern for rejected actions.
+  /// Fires two warning vibrations with a descending feel.
+  static void wompWomp() {
+    // First "womp" — heavy impact
+    HapticFeedback.heavyImpact();
+    // Second "womp" — slightly lighter, after a short delay
+    Future.delayed(const Duration(milliseconds: 150), () {
+      HapticFeedback.mediumImpact();
+    });
+  }
 }

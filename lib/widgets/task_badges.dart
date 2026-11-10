@@ -125,6 +125,41 @@ class TaskAttachmentBadge extends StatelessWidget {
   }
 }
 
+/// Small icon badge for a task that has configured reminders.
+/// Shows only the notification icon and count number.
+class TaskReminderBadge extends StatelessWidget {
+  const TaskReminderBadge({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFD54F).withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFFFD54F).withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.notifications_active_rounded, size: 11, color: Color(0xFFFFD54F)),
+          const SizedBox(width: 2),
+          Text(
+            '$count',
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFFFD54F),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Due-date chip; shows a time-of-day suffix when the due date has one.
 /// Overdue tasks are highlighted in red with an alert icon.
 class TaskDueChip extends StatelessWidget {

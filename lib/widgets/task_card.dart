@@ -45,7 +45,7 @@ class TaskCard extends StatefulWidget {
 
   final Todo todo;
   final VoidCallback onToggle;
-  final VoidCallback onDelete;
+  final Future<bool> Function(Todo todo) onDelete;
   final VoidCallback onTap;
   final VaultBackend? backend;
   // Multi-select
@@ -232,17 +232,26 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    todo.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: todo.completed ? scheme.outline : scheme.onSurface,
-                      decoration:
-                          todo.completed ? TextDecoration.lineThrough : null,
-                    ),
+                  Row(
+                    children: [
+                      if (todo.reminders.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: TaskReminderBadge(count: todo.reminders.length),
+                        ),
+                      Text(
+                        todo.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: todo.completed ? scheme.outline : scheme.onSurface,
+                          decoration:
+                              todo.completed ? TextDecoration.lineThrough : null,
+                        ),
+                      ),
+                    ],
                   ),
                   if (todo.body.trim().isNotEmpty) ...[
                     const SizedBox(height: 4),
@@ -321,18 +330,17 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
         }
       },
       confirmDismiss: (direction) async {
+        _deleteHapticFired = false;
         if (direction == DismissDirection.startToEnd) {
           widget.onToggle();
           return false; // Don't remove from tree, just toggle completed
         } else {
-          return true; // Let onDelete handle confirmation / removal
+          // Delete: show confirmation and delete before removing from tree
+          return await widget.onDelete(todo);
         }
       },
       onDismissed: (direction) {
-        _deleteHapticFired = false;
-        if (direction == DismissDirection.endToStart) {
-          widget.onDelete();
-        }
+        // Called after confirmDismiss returns true — the item is already deleted
       },
       background: Container(
         alignment: Alignment.centerLeft,
@@ -460,16 +468,25 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    todo.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: todo.completed ? scheme.outline : scheme.onSurface,
-                      decoration: todo.completed ? TextDecoration.lineThrough : null,
-                    ),
+                  Row(
+                    children: [
+                      if (todo.reminders.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: TaskReminderBadge(count: todo.reminders.length),
+                        ),
+                      Text(
+                        todo.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: todo.completed ? scheme.outline : scheme.onSurface,
+                          decoration: todo.completed ? TextDecoration.lineThrough : null,
+                        ),
+                      ),
+                    ],
                   ),
                   if (todo.body.trim().isNotEmpty) ...[
                     const SizedBox(height: 4),

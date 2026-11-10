@@ -74,6 +74,7 @@ enum TodoPriority {
 /// priority: low
 /// space: Private
 /// due: 2026-11-01
+/// reminders: 15,30
 /// completed: false
 /// created: 2026-10-31T17:40:00.000
 /// updated: 2026-10-31T18:02:11.000
@@ -89,6 +90,7 @@ class Todo {
     this.due,
     this.priority = TodoPriority.none,
     this.space = 'Private',
+    this.reminders = const [],
     this.completed = false,
     required this.created,
     required this.updated,
@@ -113,6 +115,10 @@ class Todo {
   /// Owner space of the task (e.g. `Private`, `Work`).
   final String space;
 
+  /// Reminder offsets in minutes before the due date.
+  /// E.g. [15, 30] means "remind 15m and 30m before due".
+  final List<int> reminders;
+
   final bool completed;
   final DateTime created;
   final DateTime updated;
@@ -128,6 +134,7 @@ class Todo {
     DateTime? due,
     TodoPriority? priority,
     String? space,
+    List<int>? reminders,
     bool? completed,
     DateTime? created,
     DateTime? updated,
@@ -140,6 +147,7 @@ class Todo {
       due: due ?? this.due,
       priority: priority ?? this.priority,
       space: space ?? this.space,
+      reminders: reminders ?? this.reminders,
       completed: completed ?? this.completed,
       created: created ?? this.created,
       updated: updated ?? this.updated,
@@ -192,6 +200,19 @@ class Todo {
     );
   }
 
+  /// Parse reminder offsets from frontmatter (comma-separated minutes).
+  static List<int> _parseReminders(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return [];
+    final offsets = <int>[];
+    for (final part in raw.split(',')) {
+      final minutes = int.tryParse(part.trim());
+      if (minutes != null && minutes > 0) {
+        offsets.add(minutes);
+      }
+    }
+    return offsets;
+  }
+
   /// Parse a todo from Markdown text. [fallback] (e.g. the file mtime) is
   /// used when frontmatter timestamps are missing.
   ///
@@ -237,6 +258,7 @@ class Todo {
       due: _parseDate(front['due']),
       priority: TodoPriority.tryParse(front['priority']) ?? TodoPriority.none,
       space: (front['space'] ?? '').isNotEmpty ? front['space']! : 'Private',
+      reminders: _parseReminders(front['reminders']),
       completed: front['completed'] == 'true',
       created: DateTime.tryParse(front['created'] ?? '') ?? now,
       updated: DateTime.tryParse(front['updated'] ?? '') ?? now,
@@ -296,6 +318,7 @@ class Todo {
       ..writeln('priority: ${priority.name}')
       ..writeln('space: ${_escape(space)}')
       ..writeln('due: ${_formatDue(due)}')
+      ..writeln('reminders: ${reminders.isEmpty ? '""' : reminders.join(',')}')
       ..writeln('completed: $completed')
       ..writeln('created: ${created.toIso8601String()}')
       ..writeln('updated: ${updated.toIso8601String()}')

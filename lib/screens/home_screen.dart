@@ -7,6 +7,7 @@ import '../dialogs/create_task_sheet.dart';
 import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/color_preferences.dart';
+import '../services/notification_service.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_detail_sheet.dart';
 
@@ -175,7 +176,10 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _confirmDelete(Todo t) async {
+  /// Called from Dismissible.confirmDismiss — returns true only if the user
+  /// confirms deletion, so the Dismissible widget is removed from the tree
+  /// after the item is already gone from the repo data.
+  Future<bool> _confirmDelete(Todo t) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -196,51 +200,54 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-    if (ok == true) {
-      await widget.repo.delete(t);
-      if (!mounted) return;
-      ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? snackbarCtrl;
-      snackbarCtrl = ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Deleted “${t.title}”'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              snackbarCtrl?.close();
-              if (!mounted) return;
-              // Start heartbeat vibration that pulses while restoring
-              final heartbeatTimer = _startHeartbeatPulse();
-              // Show a heart-beat pulse animation while restoring
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Row(
-                    children: [
-                      _HeartPulseAnimation(),
-                      const SizedBox(width: 12),
-                      const Text('Restoring task...'),
-                    ],
-                  ),
-                  duration: const Duration(seconds: 5),
-                ),
-              );
-              // Cancel heartbeat after the SnackBar duration so vibration matches the animation
-              Future.delayed(const Duration(seconds: 5), () => heartbeatTimer?.cancel());
-              // Run restore in the background so the UI stays responsive
-              unawaited(
-                Future.microtask(() async {
-                  await widget.repo.save(t);
-                  await widget.repo.reload();
-                }),
-              );
-            },
-          ),
-        ),
-      );
-      // Auto-dismiss after 3 seconds so the Undo action is time-limited
-      Future.delayed(const Duration(seconds: 3), () {
-        snackbarCtrl?.close();
-      });
+    if (ok != true) {
+      return false; // Cancelled — keep the Dismissible in the tree
     }
+    await widget.repo.delete(t);
+    if (!mounted) return false;
+    // Show undo SnackBar after the item is deleted and the Dismissible is gone
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? snackbarCtrl;
+    snackbarCtrl = ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Deleted "${t.title}"'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            snackbarCtrl?.close();
+            if (!mounted) return;
+            // Start heartbeat vibration that pulses while restoring
+            final heartbeatTimer = _startHeartbeatPulse();
+            // Show a heart-beat pulse animation while restoring
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Row(
+                  children: [
+                    _HeartPulseAnimation(),
+                    const SizedBox(width: 12),
+                    const Text('Restoring task...'),
+                  ],
+                ),
+                duration: const Duration(seconds: 5),
+              ),
+            );
+            // Cancel heartbeat after the SnackBar duration so vibration matches the animation
+            Future.delayed(const Duration(seconds: 5), () => heartbeatTimer?.cancel());
+            // Run restore in the background so the UI stays responsive
+            unawaited(
+              Future.microtask(() async {
+                await widget.repo.save(t);
+                await widget.repo.reload();
+              }),
+            );
+          },
+        ),
+      ),
+    );
+    // Auto-dismiss after 3 seconds so the Undo action is time-limited
+    Future.delayed(const Duration(seconds: 3), () {
+      snackbarCtrl?.close();
+    });
+    return true; // Confirm dismiss — remove Dismissible from tree
   }
 
   @override
@@ -380,7 +387,7 @@ class _TabbedBody extends StatefulWidget {
   final VoidCallback onSwitchVault;
   final List<Todo> filtered;
   final ValueChanged<Todo> onToggle;
-  final ValueChanged<Todo> onDelete;
+  final Future<bool> Function(Todo todo) onDelete;
   final ValueChanged<Todo> onTap;
   final VoidCallback onAdd;
   // Multi-select
@@ -519,7 +526,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
             child: TaskCard(
               todo: item,
               onToggle: () => widget.onToggle(item),
-              onDelete: () => widget.onDelete(item),
+              onDelete: (todo) => widget.onDelete(todo),
               onTap: () => widget.onTap(item),
               backend: widget.repo.backend,
               multiSelectMode: widget.multiSelectMode,
@@ -603,6 +610,15 @@ class _VaultDialog extends StatelessWidget {
             onPressed: () => _pickColor(context),
             icon: const Icon(Icons.palette_outlined, size: 18),
             label: const Text('Theme color'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () {
+              NotificationService.showTestNotification();
+              Navigator.pop(context);
+            },
+            icon: const Icon(Icons.notifications_active_outlined, size: 18),
+            label: const Text('Test notification'),
           ),
         ],
       ),
