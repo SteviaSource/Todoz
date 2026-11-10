@@ -5,6 +5,7 @@ import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/vault_repository.dart';
 import '../theme/app_theme.dart';
+import 'notes_editor_dialog.dart';
 
 /// Bottom sheet for creating (or editing, when [todo] is given) a task:
 /// title, notes, priority selector, due date + time, space.
@@ -89,6 +90,18 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
       setState(() {
         _due = DateTime(picked.year, picked.month, picked.day);
         _dueHasTime = false;
+      });
+    }
+  }
+
+  Future<void> _openNotesEditor() async {
+    final result = await showNotesEditor(
+      context,
+      initialText: _notesCtrl.text,
+    );
+    if (result != null && mounted) {
+      setState(() {
+        _notesCtrl.text = result;
       });
     }
   }
@@ -186,13 +199,25 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                     (v == null || v.trim().isEmpty) ? 'Give it a title' : null,
               ),
               const SizedBox(height: 14),
-              TextFormField(
-                controller: _notesCtrl,
-                maxLines: 3,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  hintText: 'Notes (Markdown is fine)',
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _notesCtrl,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        hintText: 'Notes (Markdown is fine)',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.open_in_full, size: 22, color: AppColors.textSoft),
+                    tooltip: 'Edit notes in full screen',
+                    onPressed: _openNotesEditor,
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
               Wrap(
