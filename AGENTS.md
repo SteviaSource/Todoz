@@ -10,8 +10,12 @@ database**: every todo is a Markdown note with YAML frontmatter stored in
 same vault on another device loads the same todos. There is no server.
 
 - Flutter 3.47.x, Dart, Material 3 dark theme only (night-mode design).
-- Design source: `~/Downloads/todo-night-mode.figcraft`; palette lives in
-  `lib/theme/app_theme.dart` (`AppColors` — do not introduce a new palette).
+- **Dynamic color (Material You):** the app uses the device's wallpaper-derived
+  color by default via `dynamic_color` package. User can override with a preset
+  swatch in Settings → Theme color. Stored in prefs key `theme_seed_color`.
+- Design source: `~/Downloads/todo-night-mode.figcraft`; `AppColors` in
+  `lib/theme/app_theme.dart` are the **fallback** palette when dynamic color
+  is unavailable and no user override is set.
 
 ## Commands
 
@@ -54,23 +58,35 @@ Whenever you edit or modify any `.dart` file under `lib/` in this project:
 
 ```
 lib/
-  main.dart                        # TodozApp + VaultGate (prefs key 'vault_path')
+  main.dart                        # TodozApp + VaultGate + dynamic color init (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
-  services/app_feedback.dart       # AppFeedback: explicit haptic/tactile vibration triggers
-  services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef
-  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop
+  services/app_feedback.dart       # AppFeedback: haptic feedback (heavy impact + vibrate for completion, heavy + warning for delete)
+  services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
+  services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + attachment ops
+  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management
   screens/vault_selection_screen.dart
-  screens/home_screen.dart         # list, search, error state, vault dialog
-  dialogs/create_task_sheet.dart   # title/notes/category/due (+ due date + time selectors)
-  widgets/task_card.dart
-  theme/app_theme.dart             # appTheme() + AppColors
+  screens/home_screen.dart         # list, search, multi-select, error state, vault dialog, category management, swipe-to-switch tabs
+  dialogs/create_task_sheet.dart   # Fullscreen task edit page: dropdown selects, markdown preview, pending attachments
+  widgets/task_card.dart           # Dismissible card: horizontal swipe (20% threshold), haptic feedback, multi-select mode
+  widgets/task_badges.dart         # Priority, due date, and attachment type badges (Link, PDF, Image)
+  widgets/task_detail_sheet.dart   # Task preview bottom sheet + fullscreen dialog (swipe-up to expand)
+  widgets/markdown_body.dart       # Markdown renderer with syntax-highlighted code blocks (copy + fullscreen)
+  widgets/link_preview.dart        # URL extraction and clickable link cards with favicons
+  widgets/attachment_widget.dart   # Attachment cards: inline image previews, delete, open-in-app, fullscreen image viewer
+  theme/app_theme.dart             # appTheme(seedColor) + AppColors fallback palette
 android/app/src/main/kotlin/com/listodo/todoz/
-  VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault"
+  VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault" (copyFile, listAttachments, readAttachment, openFile, deleteAttachment)
   MainActivity.kt                  # forwards onActivityResult to the plugin
 test/
-  todo_markdown_test.dart
-  vault_repository_test.dart
+  app_feedback_test.dart
   app_flow_test.dart
+  home_screen_test.dart
+  notification_service_test.dart
+  task_badges_test.dart
+  task_card_test.dart
+  todo_markdown_test.dart
+  vault_backend_test.dart
+  vault_repository_test.dart
 
 ```
 
@@ -81,6 +97,10 @@ repository is connected and ready.
 * `VaultRepository` talks **only** to a `VaultBackend` (never dart:io
 directly). `connect(vaultRef)` picks the backend: `content://` URI →
 `SafVaultBackend`, plain path → `LocalVaultBackend`.
+* **Spaces (categories)** are user-manageable — not hardcoded. `VaultRepository` provides
+`addSpace()`, `removeSpace()` (blocks if space has assigned todos), and `spaceHasTodos()`.
+`reload()` discovers spaces from todos on disk via `_discoverSpaces()` so user-added
+categories appear automatically. Default space is `{'Private'}` for fresh vaults.
 * Sync = `Directory.watch()` where available **+ a 15 s polling snapshot**
 (name+mtime list) that runs safely with re-entry guards. Polling keeps it working on
 Android/GrapheneOS without choking the platform thread.
@@ -116,8 +136,16 @@ builds against SDK 36 → keep it out of `pubspec.yaml`.
 (`com.android.documentsui.picker.PickActivity`) doesn't declare that
 category, so adding it makes intent resolution fail with "No activity
 found to handle intent" (verified on the Pixel 9 Pro XL).
-* `file_picker` 13.x API: use static `FilePicker.getDirectoryPath(...)`,
-not `FilePicker.platform`.
+* `file_picker` 13.x API: use static methods (`FilePicker.getDirectoryPath(...)`,
+`FilePicker.pickFiles()`) — never `FilePicker.platform`. `pickFiles()` returns
+`List<PlatformFile>` directly (not `FilePickerResult?`).
+* **File attachments** are stored in `<vault>/Todoz/attachments/<todo_id>/<filename>`.
+`VaultBackend` provides `writeAttachment()`, `listAttachments()`, `readAttachment()`,
+`openAttachment()`, and `deleteAttachment()`. Attachments display as clickable cards with
+file-type icons, inline image thumbnails (150px), and fullscreen image preview with pinch-to-zoom.
+Users can delete attachments (with confirmation) and open them in the system's default app.
+Attachment type badges (Link, PDF, Image) appear on task cards next to priority.
+Pending attachments are supported when creating new tasks (stored in memory until task is saved).
 * SAF picker outcome is **pushed** to Dart on the `listodo/vault_result`
 channel (`openVaultResult`, `{uri: String?}`); `SafVaultBackend.pick()`
 awaits a completer. A `MethodChannel.Result` is one-shot — never store
@@ -134,10 +162,58 @@ guards double-launch with `pickerInFlight`.
 * `VaultRepository.reload` builds a fresh `<Todo>[]` before sorting —
 sorting the `const []` default crashed the app on boot.
 * Widget tests must pump with explicit durations — the repository's poll timer means `pumpAndSettle` never settles.
+* **Dynamic tab count:** When a `TabController` length depends on runtime data (e.g., user-managed spaces),
+do not create the controller in `initState`. Instead, use a child `StatefulWidget` that owns
+its own `TabController` with the correct length, and use `TickerProviderStateMixin` (not
+`SingleTickerProviderStateMixin`) so `didUpdateWidget` can dispose and recreate the controller
+when the tab count changes.
+* **Markdown rendering:** The `markdown` package (7.x) is used with `flutter_highlight` for
+syntax-highlighted code blocks. The atom-one-dark theme matches Obsidian's dark mode.
+* **Full-screen overlay design:** All full-screen overlays (task edit, task detail, notes editor,
+code block viewer, image preview) use `showDialog` with rounded top corners (`ClipRRect`, 20px),
+a drag handle indicator pill, and swipe-down-to-close (`GestureDetector.onVerticalDragEnd`,
+velocity > 300 px/s). Use `showDialog` (not `fullscreenDialog: true`) so rounded corners render
+against the backdrop. The drag handle must use `Align(alignment: Alignment.center)` (not `Center`)
+to center properly inside `Column(crossAxisAlignment: stretch)`.
+* **ScaffoldMessenger for undo toasts:** When showing a SnackBar after popping a dialog, capture
+`ScaffoldMessenger.of(Navigator.of(context, rootNavigator: true).context)` **before** the `await`
+async gap — the widget's `context` is detached after `Navigator.pop()`. Add
+`// ignore: use_build_context_synchronously` since `ScaffoldMessenger` is a stable InheritedWidget.
+* **Dismissible swipe thresholds:** Task cards use `dismissThresholds: {startToEnd: 0.2, endToStart: 0.2}`
+(20% of card width) for responsive swipe-to-complete and swipe-to-delete. Haptic feedback fires in
+`onUpdate` when `details.reached && !details.previousReached` for immediate tactile response.
+* **`VaultRepository.delete()` must call `notifyListeners()`** after removing from `_todos` so the UI
+updates immediately. Without it, the home screen only refreshes on the next poll cycle (~15s).
+* **URL launcher on Android 11+:** Add `<intent><action android:name="android.intent.action.VIEW"/><data
+android:scheme="https"/></intent>` to the manifest's `<queries>` block, otherwise `canLaunchUrl`
+returns false and links fail to open.
+* **`didUpdateWidget` on TaskCard:** When Flutter reuses a `TaskCard` with a different todo (e.g.,
+switching category tabs), clear cached state (like `_badgeTypes`) and reload for the new todo.
+* **Create task sheet keyboard handling:** Use `resizeToAvoidBottomInset: true` (default) so the
+Scaffold resizes its body — the `Expanded` scroll view shrinks and the save button stays pinned
+above the keyboard. For full-screen dialogs, use `showDialog` without `fullscreenDialog: true`
+with a `ClipRRect` wrapper for rounded corners.
+* **Dynamic color migration:** All structural colors in widgets must use
+`Theme.of(context).colorScheme` roles, not hardcoded `AppColors`. `AppColors` is only the fallback
+palette for `ColorScheme.fromSeed()` when no dynamic color is available and no user override is set.
+Priority badge colors in `todo.dart` are semantic (urgency), not structural.
+* **Multi-select mode:** Triggered by long-press on any task card. Shows a bottom toolbar with
+selection count, select all/deselect all, batch complete, and batch delete. In multi-select mode,
+task cards use a selection checkbox instead of the toggle checkbox, and swipe actions are disabled
+(no `Dismissible`). The floating action button is hidden. Exiting multi-select (deselect all)
+restores normal mode.
 
 ## Known issues (accepted for now)
 
-* None — `flutter test` passes in full (including `app_flow_test.dart`).
+* None — `flutter test` passes in full (9 test files, 43+ tests).
+* `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
+* `dynamic_color` package: `dynamic_color: ^1.7.0` in `pubspec.yaml`.
+* `url_launcher` package: `url_launcher: ^6.3.1` in `pubspec.yaml` (for link previews).
+* `file_picker` package: `file_picker: ^13.3.0` in `pubspec.yaml` (for file attachments).
+* **Theme color:** `appTheme()` accepts an optional `seedColor` parameter. The
+  `DynamicColorBuilder` in `main.dart` provides the device's dynamic color;
+  `ColorPreferences` stores the user's override. Structural colors in widgets
+  should use `Theme.of(context).colorScheme` roles, not hardcoded `AppColors`.
 
 ## App icon
 

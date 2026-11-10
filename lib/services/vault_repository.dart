@@ -223,6 +223,7 @@ class VaultRepository extends ChangeNotifier {
 
   Future<void> delete(Todo todo) async {
     _todos = [for (final t in _todos) if (t.id != todo.id) t];
+    notifyListeners();
     unawaited(NotificationService.cancel(todo.id));
     try {
       await backend.deleteTodo(todo.fileName);

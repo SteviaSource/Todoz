@@ -117,6 +117,9 @@ class Todo {
   final DateTime created;
   final DateTime updated;
 
+  /// Whether this task is past its due date and not yet completed.
+  bool get isOverdue => due != null && !completed && due!.isBefore(DateTime.now());
+
   Todo copyWith({
     String? id,
     String? title,
@@ -134,7 +137,7 @@ class Todo {
       title: title ?? this.title,
       body: body ?? this.body,
       category: category ?? this.category,
-      due: due,
+      due: due ?? this.due,
       priority: priority ?? this.priority,
       space: space ?? this.space,
       completed: completed ?? this.completed,

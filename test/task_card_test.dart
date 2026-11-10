@@ -35,7 +35,7 @@ void main() {
     final todo = buildTodo(
       priority: TodoPriority.high,
       category: 'Home',
-      due: DateTime(now.year, now.month, now.day, 9, 30),
+      due: DateTime(now.year, now.month, now.day + 7, 9, 30),
     );
 
     await tester.pumpWidget(wrap(TaskCard(
@@ -48,7 +48,28 @@ void main() {
     expect(find.text('Seeded task'), findsOneWidget);
     expect(find.text('HIGH'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Today · 9:30 AM'), findsOneWidget);
+    // Due date is 7 days from now, so the chip shows the formatted date
+    expect(find.textContaining('9:30 AM'), findsOneWidget);
+  });
+
+  testWidgets('TaskCard shows OVERDUE badge for overdue tasks', (tester) async {
+    final now = DateTime.now();
+    // Due time is in the past, so the task is overdue
+    final todo = buildTodo(
+      priority: TodoPriority.high,
+      due: DateTime(now.year, now.month, now.day, 9, 30),
+    );
+
+    await tester.pumpWidget(wrap(TaskCard(
+      todo: todo,
+      onToggle: () {},
+      onDelete: () {},
+      onTap: () {},
+    )));
+
+    // Should show OVERDUE instead of HIGH
+    expect(find.text('OVERDUE'), findsOneWidget);
+    expect(find.text('HIGH'), findsNothing);
   });
 
   testWidgets('TaskCard tap fires onTap', (tester) async {

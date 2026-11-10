@@ -17,13 +17,26 @@ class AppFeedback {
     HapticFeedback.lightImpact();
   }
 
-  /// Medium feedback for important actions (e.g. completing a task).
+  /// Heavy feedback for important actions (e.g. completing a task).
   static void medium() {
-    HapticFeedback.mediumImpact();
+    HapticFeedback.heavyImpact();
+    HapticFeedback.vibrate();
   }
 
-  /// Heavy feedback for destructive actions (e.g. deleting a task).
+  /// Very heavy feedback for destructive actions (e.g. deleting a task).
   static void heavy() {
     HapticFeedback.heavyImpact();
+    HapticFeedback.warningNotification();
+  }
+
+  /// A heartbeat-style pulse pattern: strong beat, small beat, then rest.
+  /// Matches the [_HeartPulseAnimation] visual timing (1200ms cycle).
+  static void heartbeat() {
+    // Strong beat (lub)
+    HapticFeedback.heavyImpact();
+    // Small beat (dub) after 180ms
+    Future.delayed(const Duration(milliseconds: 180), () {
+      HapticFeedback.mediumImpact();
+    });
   }
 }

@@ -38,6 +38,27 @@ abstract class VaultBackend {
   Future<void> writeTodo(String fileName, String content);
   Future<void> deleteTodo(String fileName);
 
+  /// Write binary [bytes] into the vault's attachments folder
+  /// for the given todo [id], storing it as [fileName].
+  Future<void> writeAttachment({
+    required String id,
+    required String fileName,
+    required List<int> bytes,
+  });
+
+  /// List attached files for the given todo [id].
+  /// Returns a list of file names stored in the attachments folder.
+  Future<List<String>> listAttachments(String id);
+
+  /// Read the binary content of an attachment for the given todo [id].
+  Future<List<int>> readAttachment(String id, String fileName);
+
+  /// Open an attachment file with the default system app.
+  Future<void> openAttachment(String id, String fileName);
+
+  /// Delete an attachment file from the vault.
+  Future<void> deleteAttachment(String id, String fileName);
+
   /// Reads [fileNames] from the todos folder, returning `name -> content`.
   ///
   /// Backends that cross a process boundary (Android SAF) should implement
@@ -120,6 +141,51 @@ class LocalVaultBackend extends VaultBackend {
   @override
   Future<void> deleteTodo(String fileName) async {
     await File('$vaultPath/Todoz/todos/$fileName').delete();
+  }
+
+  @override
+  Future<void> writeAttachment({
+    required String id,
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    final destDir = Directory('$vaultPath/Todoz/attachments/$id');
+    await destDir.create(recursive: true);
+    await File('${destDir.path}/$fileName').writeAsBytes(bytes);
+  }
+
+  @override
+  Future<List<String>> listAttachments(String id) async {
+    final dir = Directory('$vaultPath/Todoz/attachments/$id');
+    if (!await dir.exists()) return const [];
+    final entities = await dir.list().toList();
+    return [
+      for (final e in entities)
+        if (e is File) e.path.split(Platform.pathSeparator).last,
+    ];
+  }
+
+  @override
+  Future<List<int>> readAttachment(String id, String fileName) async {
+    return File('$vaultPath/Todoz/attachments/$id/$fileName').readAsBytes();
+  }
+
+  @override
+  Future<void> openAttachment(String id, String fileName) async {
+    // On desktop, opening a local file is handled by the platform
+    // (e.g. url_launcher). For now, just return — the widget will
+    // handle opening via url_launcher for local files.
+    final file = File('$vaultPath/Todoz/attachments/$id/$fileName');
+    if (!await file.exists()) throw StateError('attachment not found: $fileName');
+    // Desktop: the file is directly accessible; the widget uses open_file or similar
+  }
+
+  @override
+  Future<void> deleteAttachment(String id, String fileName) async {
+    final file = File('$vaultPath/Todoz/attachments/$id/$fileName');
+    if (await file.exists()) {
+      await file.delete();
+    }
   }
 
   /// Opens the native directory picker. Returns null when cancelled.
@@ -234,6 +300,54 @@ class SafVaultBackend extends VaultBackend {
   @override
   Future<void> deleteTodo(String fileName) => _channel.invokeMethod('delete',
       {'uri': uriString, 'path': 'Todoz/todos/$fileName'});
+
+  @override
+  Future<void> writeAttachment({
+    required String id,
+    required String fileName,
+    required List<int> bytes,
+  }) =>
+      _channel.invokeMethod('copyFile', {
+        'uri': uriString,
+        'path': 'Todoz/attachments/$id/$fileName',
+        'bytes': bytes,
+      });
+
+  @override
+  Future<List<String>> listAttachments(String id) async {
+    final raw = await _channel.invokeMethod<List<dynamic>>(
+      'listAttachments',
+      {'uri': uriString, 'id': id},
+    );
+    if (raw == null) return const [];
+    return [for (final item in raw) if (item is String) item];
+  }
+
+  @override
+  Future<List<int>> readAttachment(String id, String fileName) async {
+    final raw = await _channel.invokeMethod<Uint8List>(
+      'readAttachment',
+      {'uri': uriString, 'id': id, 'fileName': fileName},
+    );
+    if (raw == null) throw StateError('readAttachment returned null for $fileName');
+    return raw.toList();
+  }
+
+  @override
+  Future<void> openAttachment(String id, String fileName) =>
+      _channel.invokeMethod('openFile', {
+        'uri': uriString,
+        'id': id,
+        'fileName': fileName,
+      });
+
+  @override
+  Future<void> deleteAttachment(String id, String fileName) =>
+      _channel.invokeMethod('deleteAttachment', {
+        'uri': uriString,
+        'id': id,
+        'fileName': fileName,
+      });
 
   /// Launches ACTION_OPEN_DOCUMENT_TREE. Returns null when cancelled.
   ///

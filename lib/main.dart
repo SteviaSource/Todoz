@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/vault_selection_screen.dart';
+import 'services/color_preferences.dart';
 import 'services/notification_service.dart';
 import 'services/vault_backend.dart';
 import 'services/vault_repository.dart';
@@ -22,13 +24,57 @@ class TodozApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        // App is dark-mode only; we only need the dark dynamic scheme.
+        return _TodozAppWithColor(darkSeedColor: darkDynamic?.primary);
+      },
+    );
+  }
+}
+
+/// Resolves the effective seed color (user override > dynamic color > default)
+/// and builds the MaterialApp.
+class _TodozAppWithColor extends StatefulWidget {
+  const _TodozAppWithColor({this.darkSeedColor});
+
+  /// The device's dynamic color primary (Material You), or null if unavailable.
+  final Color? darkSeedColor;
+
+  @override
+  State<_TodozAppWithColor> createState() => _TodozAppWithColorState();
+}
+
+class _TodozAppWithColorState extends State<_TodozAppWithColor> {
+  Color? _seedColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSeed();
+  }
+
+  Future<void> _loadSeed() async {
+    final userSeed = await ColorPreferences.getSeedColor();
+    if (!mounted) return;
+    setState(() {
+      // User override takes precedence; fall back to dynamic color.
+      _seedColor = userSeed ?? widget.darkSeedColor;
+    });
+  }
+
+  /// Called from settings when the user picks a new color.
+  void refresh() => _loadSeed();
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp(
       title: 'TODOZ',
       debugShowCheckedModeBanner: false,
-      theme: appTheme(),
-      darkTheme: appTheme(),
+      theme: appTheme(seedColor: _seedColor),
+      darkTheme: appTheme(seedColor: _seedColor),
       themeMode: ThemeMode.dark,
-      home: const VaultGate(),
+      home: VaultGate(onColorChanged: refresh),
     );
   }
 }
@@ -39,7 +85,9 @@ class TodozApp extends StatelessWidget {
 /// Invariant: whenever [_vaultPath] is non-null, [_repo] is connected and
 /// ready (todos loaded, change watching/polling started).
 class VaultGate extends StatefulWidget {
-  const VaultGate({super.key});
+  const VaultGate({super.key, this.onColorChanged});
+
+  final VoidCallback? onColorChanged;
 
   @override
   State<VaultGate> createState() => _VaultGateState();
@@ -129,9 +177,9 @@ class _VaultGateState extends State<VaultGate> {
   @override
   Widget build(BuildContext context) {
     if (_booting) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary),
         ),
       );
     }
@@ -144,6 +192,7 @@ class _VaultGateState extends State<VaultGate> {
       repo: _repo!,
       vaultPath: _vaultPath!,
       onSwitchVault: _switchVault,
+      onColorChanged: widget.onColorChanged,
     );
   }
 }
