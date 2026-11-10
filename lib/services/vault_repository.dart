@@ -162,6 +162,7 @@ class VaultRepository extends ChangeNotifier {
     DateTime? due,
     TodoPriority priority = TodoPriority.none,
     String space = 'Private',
+    List<int> reminders = const [],
   }) async {
     final now = DateTime.now();
     final todo = Todo(
@@ -172,6 +173,7 @@ class VaultRepository extends ChangeNotifier {
       due: due,
       priority: priority,
       space: space,
+      reminders: reminders,
       completed: false,
       created: now,
       updated: now,

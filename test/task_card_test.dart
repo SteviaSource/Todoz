@@ -41,7 +41,7 @@ void main() {
     await tester.pumpWidget(wrap(TaskCard(
       todo: todo,
       onToggle: () {},
-      onDelete: () {},
+      onDelete: (todo) async => false,
       onTap: () {},
     )));
 
@@ -63,7 +63,7 @@ void main() {
     await tester.pumpWidget(wrap(TaskCard(
       todo: todo,
       onToggle: () {},
-      onDelete: () {},
+      onDelete: (todo) async => false,
       onTap: () {},
     )));
 
@@ -79,7 +79,7 @@ void main() {
     await tester.pumpWidget(wrap(TaskCard(
       todo: todo,
       onToggle: () {},
-      onDelete: () {},
+      onDelete: (todo) async => false,
       onTap: () => tapped = true,
     )));
 
@@ -96,7 +96,7 @@ void main() {
     await tester.pumpWidget(wrap(TaskCard(
       todo: todo,
       onToggle: () {},
-      onDelete: () {},
+      onDelete: (todo) async => false,
       onTap: () {},
     )));
 
@@ -110,7 +110,7 @@ void main() {
     await tester.pumpWidget(wrap(TaskCard(
       todo: todo,
       onToggle: () => toggled = true,
-      onDelete: () {},
+      onDelete: (todo) async => false,
       onTap: () {},
     )));
 

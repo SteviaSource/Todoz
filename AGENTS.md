@@ -60,10 +60,11 @@ Whenever you edit or modify any `.dart` file under `lib/` in this project:
 lib/
   main.dart                        # TodozApp + VaultGate + dynamic color init (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
-  services/app_feedback.dart       # AppFeedback: haptic feedback (heavy impact + vibrate for completion, heavy + warning for delete)
+  services/app_feedback.dart       # AppFeedback: haptic feedback (heartbeat, wompWomp, heavy/medium impact)
   services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
+  services/notification_service.dart # Reminder notifications: schedule/cancel by due date minus offset
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + attachment ops
-  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management
+  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling
   screens/vault_selection_screen.dart
   screens/home_screen.dart         # list, search, multi-select, error state, vault dialog, category management, swipe-to-switch tabs
   dialogs/create_task_sheet.dart   # Fullscreen task edit page: dropdown selects, markdown preview, pending attachments
@@ -202,18 +203,42 @@ selection count, select all/deselect all, batch complete, and batch delete. In m
 task cards use a selection checkbox instead of the toggle checkbox, and swipe actions are disabled
 (no `Dismissible`). The floating action button is hidden. Exiting multi-select (deselect all)
 restores normal mode.
+* **Overdue tasks:** Tasks with a past due date show a red shimmer animation (2s sweep cycle),
+a red-tinted background, and an auto-assigned "OVERDUE" badge (replacing the priority label).
+Completed overdue tasks show no highlight. The shimmer overlay uses `IgnorePointer` so taps
+pass through to the `InkWell` below.
+* **Reminder notifications:** Tasks can have multiple reminder offsets (minutes before due).
+`NotificationService` schedules separate notifications for each offset at `due - offset`.
+On app startup, `NotificationService.rescheduleAll()` re-registers all reminders (Android
+discards pending alarms when the process is killed). Uses `exactAllowWhileIdle` alarm mode
+for GrapheneOS compatibility. Reminders require a specific due time (not date-only).
+* **Dismissible confirmDismiss pattern:** Move async delete confirmation into `confirmDismiss`
+and return its boolean result — don't return `true` immediately then do async work in `onDismissed`.
+This prevents "A dismissed Dismissible widget is still part of the tree" crashes when `repo.delete()`
+triggers `notifyListeners()` during the async gap.
+* **Undo delete with heartbeat:** The undo delete SnackBar shows a heart pulse animation with
+matching heartbeat vibration (lub-dub pattern, 1200ms cycle). The restore runs in the background
+via `Future.microtask` so the UI stays responsive. The SnackBar auto-dismisses after 3 seconds;
+the heartbeat vibration timer is cancelled after 5 seconds to match the animation duration.
+* **`copyWith` in Todo model:** Every field must use the `?? this.field` pattern (e.g.,
+`due: due ?? this.due`) so that `save()` calling `copyWith(updated: DateTime.now())` doesn't
+wipe fields that weren't explicitly passed.
 
 ## Known issues (accepted for now)
 
-* None — `flutter test` passes in full (9 test files, 43+ tests).
+* None — `flutter test` passes in full (9 test files, 45 tests).
 * `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
 * `dynamic_color` package: `dynamic_color: ^1.7.0` in `pubspec.yaml`.
 * `url_launcher` package: `url_launcher: ^6.3.1` in `pubspec.yaml` (for link previews).
 * `file_picker` package: `file_picker: ^13.3.0` in `pubspec.yaml` (for file attachments).
+* `flutter_local_notifications` package: used for reminder notifications.
 * **Theme color:** `appTheme()` accepts an optional `seedColor` parameter. The
   `DynamicColorBuilder` in `main.dart` provides the device's dynamic color;
   `ColorPreferences` stores the user's override. Structural colors in widgets
   should use `Theme.of(context).colorScheme` roles, not hardcoded `AppColors`.
+* **App icon:** Source is `App Icon.svg` — black rounded square with white checkmark and
+  subtle purple glow. Regenerated for all platforms (Android, iOS, macOS, Web, Windows)
+  using `rsvg-convert`.
 
 ## App icon
 

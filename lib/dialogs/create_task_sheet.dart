@@ -87,6 +87,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
   bool _dueHasTime = false;
   TodoPriority _priority = TodoPriority.none;
   String _space = 'Private';
+  List<int> _reminders = [];
   bool _saving = false;
   bool _showNewSpaceInput = false;
   // Pending attachments for new tasks (written after create)
@@ -103,6 +104,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
       _space = todo.space.isNotEmpty ? todo.space : 'Private';
       _due = todo.due;
       _dueHasTime = todo.due != null && (todo.due!.hour != 0 || todo.due!.minute != 0);
+      _reminders = List<int>.from(todo.reminders);
     }
   }
 
@@ -122,6 +124,8 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
         _due = DateTime(_due!.year, _due!.month, _due!.day, _due!.hour, _due!.minute);
       }
     });
+    // Remove reminders that would now fire in the past
+    _purgePastReminders();
   }
 
   Future<void> _pickDate() async {
@@ -149,6 +153,8 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
           _due = DateTime(picked.year, picked.month, picked.day);
         }
       });
+      // Remove reminders that would now fire in the past
+      _purgePastReminders();
     }
   }
 
@@ -173,6 +179,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
             due: _due,
             priority: _priority,
             space: _space,
+            reminders: List.unmodifiable(_reminders),
           ));
         }
       },
@@ -195,6 +202,8 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
         );
         _dueHasTime = true;
       });
+      // Remove reminders that would now fire in the past
+      _purgePastReminders();
     }
   }
 
@@ -210,6 +219,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
           due: _due,
           priority: _priority,
           space: _space,
+          reminders: List.unmodifiable(_reminders),
         );
         // Write pending attachments after task is created
         if (_pendingAttachments.isNotEmpty) {
@@ -236,6 +246,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
           due: _due,
           priority: _priority,
           space: _space,
+          reminders: List.unmodifiable(_reminders),
         ));
       }
       if (mounted) Navigator.of(context).pop();
@@ -296,6 +307,91 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
           ),
         );
       }
+    }
+  }
+
+  /// Remove reminders that would fire in the past based on the current due date.
+  void _purgePastReminders() {
+    if (_due == null) return;
+    final now = DateTime.now();
+    setState(() {
+      _reminders.removeWhere((minutes) {
+        final reminderTime = _due!.subtract(Duration(minutes: minutes));
+        return reminderTime.isBefore(now);
+      });
+    });
+  }
+
+  void _toggleReminder(int minutes) {
+    if (!_reminders.contains(minutes) && _due != null) {
+      final reminderTime = _due!.subtract(Duration(minutes: minutes));
+      if (reminderTime.isBefore(DateTime.now())) {
+        AppFeedback.wompWomp();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Reminder would have already fired (${_formatReminderLabel(minutes)} before due).',
+              ),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    setState(() {
+      if (_reminders.contains(minutes)) {
+        _reminders.remove(minutes);
+      } else {
+        _reminders.add(minutes);
+      }
+      _reminders = _reminders..sort();
+    });
+  }
+
+  String _formatReminderLabel(int minutes) {
+    if (minutes < 60) return '${minutes}m';
+    final hours = minutes ~/ 60;
+    final remainingMinutes = minutes % 60;
+    if (remainingMinutes == 0) return '${hours}h';
+    return '${hours}h ${remainingMinutes}m';
+  }
+
+  Future<void> _pickCustomReminder() async {
+    // Show a simple dialog to pick custom minutes
+    final controller = TextEditingController();
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Custom reminder'),
+        content: TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(),
+          decoration: const InputDecoration(
+            hintText: 'Minutes before due',
+            labelText: 'Minutes',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+          ),
+          FilledButton(
+            onPressed: () {
+              final minutes = int.tryParse(controller.text.trim());
+              if (minutes != null && minutes > 0 && minutes <= 10080) {
+                Navigator.pop(ctx, minutes);
+              }
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (result != null) {
+      _toggleReminder(result);
     }
   }
 
@@ -487,6 +583,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                               onPressed: () => setState(() {
                                 _due = null;
                                 _dueHasTime = false;
+                                _reminders.clear();
                               }),
                               icon: Icon(Icons.close, size: 18, color: scheme.outline),
                               tooltip: 'Clear date',
@@ -521,6 +618,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                                     _due = DateTime(_due!.year, _due!.month, _due!.day);
                                   }
                                   _dueHasTime = false;
+                                  _reminders.clear();
                                 });
                               },
                               icon: Icon(Icons.close, size: 18, color: scheme.outline),
@@ -529,6 +627,85 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                           ],
                         ],
                       ),
+                      const SizedBox(height: 14),
+                      // Reminder section
+                      Row(
+                        children: [
+                          Icon(Icons.notifications_outlined, size: 18, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Reminders',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final preset in const <MapEntry<String, int>>[
+                            MapEntry('15m', 15),
+                            MapEntry('30m', 30),
+                            MapEntry('1h', 60),
+                            MapEntry('2h', 120),
+                          ])
+                            FilterChip(
+                              label: Text(preset.key),
+                              selected: _reminders.contains(preset.value),
+                              onSelected: (_) => _toggleReminder(preset.value),
+                              selectedColor: scheme.primaryContainer,
+                              labelStyle: TextStyle(
+                                color: _reminders.contains(preset.value)
+                                    ? scheme.onPrimaryContainer
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              side: BorderSide(
+                                color: _reminders.contains(preset.value)
+                                    ? scheme.primary
+                                    : scheme.outlineVariant,
+                              ),
+                            ),
+                          FilterChip(
+                            label: const Text('Custom'),
+                            selected: false,
+                            onSelected: (_) => _pickCustomReminder(),
+                            labelStyle: TextStyle(color: scheme.onSurfaceVariant),
+                            side: BorderSide(color: scheme.outlineVariant),
+                          ),
+                        ],
+                      ),
+                      // Selected reminders with individual delete buttons
+                      if (_reminders.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final minutes in _reminders)
+                              Chip(
+                                label: Text(_formatReminderLabel(minutes)),
+                                backgroundColor: scheme.primaryContainer,
+                                labelStyle: TextStyle(
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                                deleteIcon: Icon(Icons.close, size: 16, color: scheme.onPrimaryContainer),
+                                onDeleted: () => _toggleReminder(minutes),
+                              ),
+                            TextButton(
+                              onPressed: () => setState(() => _reminders.clear()),
+                              child: Text(
+                                'Clear all',
+                                style: TextStyle(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       InkWell(
                         onTap: _openNotesEditor,

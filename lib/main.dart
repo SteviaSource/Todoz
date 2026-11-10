@@ -130,6 +130,9 @@ class _VaultGateState extends State<VaultGate> {
           repo.dispose();
           return;
         }
+        // Re-schedule reminders for all active todos — Android discards
+        // pending notifications when the app process is killed.
+        unawaited(NotificationService.rescheduleAll(repo.todos));
         setState(() {
           _repo = repo;
           _vaultPath = stored;
@@ -150,6 +153,8 @@ class _VaultGateState extends State<VaultGate> {
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsKey, VaultRef.encode(vaultPath));
+    // Re-schedule reminders for all active todos.
+    unawaited(NotificationService.rescheduleAll(repo.todos));
     setState(() {
       _repo?.dispose();
       _repo = repo;
