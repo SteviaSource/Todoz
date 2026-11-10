@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../dialogs/create_task_sheet.dart';
+import '../dialogs/notes_editor_dialog.dart';
 import '../models/todo.dart';
 import '../services/vault_repository.dart';
 import '../theme/app_theme.dart';
@@ -59,6 +60,19 @@ class _TaskDetailFullscreenDialogState
   Future<void> _edit() async {
     if (!mounted) return;
     await showCreateTaskSheet(context, widget.repo, todo: widget.todo);
+  }
+
+  Future<void> _notes() async {
+    if (!mounted) return;
+    await showNotesEditor(
+      context,
+      initialText: widget.todo.body,
+      onSave: (text) async {
+        if (mounted) {
+          await widget.repo.save(widget.todo.copyWith(body: text));
+        }
+      },
+    );
   }
 
   @override
@@ -142,13 +156,25 @@ class _TaskDetailFullscreenDialogState
             ],
             // Notes
             if (todo.body.trim().isNotEmpty) ...[
-              Text(
-                'Notes',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSoft,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Notes',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSoft,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _notes,
+                    icon: const Icon(Icons.edit, size: 18, color: AppColors.textSoft),
+                    tooltip: 'Edit notes',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
               MarkdownBody(text: todo.body),
@@ -244,6 +270,19 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
     await showCreateTaskSheet(context, widget.repo, todo: widget.todo);
   }
 
+  Future<void> _notes() async {
+    if (!mounted) return;
+    await showNotesEditor(
+      context,
+      initialText: widget.todo.body,
+      onSave: (text) async {
+        if (mounted) {
+          await widget.repo.save(widget.todo.copyWith(body: text));
+        }
+      },
+    );
+  }
+
   void _onDragEnd(DragEndDetails details) {
     // If the user swiped up fast enough, expand to fullscreen
     if (details.velocity.pixelsPerSecond.dy < -300) {
@@ -318,13 +357,25 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                 const SizedBox(height: 16),
               ],
               if (todo.body.trim().isNotEmpty) ...[
-                Text(
-                  'Notes',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSoft,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Notes',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSoft,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _notes,
+                      icon: const Icon(Icons.edit, size: 18, color: AppColors.textSoft),
+                      tooltip: 'Edit notes',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 MarkdownBody(text: todo.body),

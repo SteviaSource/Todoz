@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/markdown_body.dart';
 
 /// Fullscreen dialog for editing task notes/description.
-/// Returns the edited text when confirmed, or null if cancelled.
+/// Calls [onSave] with the edited text when the user presses Done.
+/// Returns null if the user cancels (closes the dialog).
 Future<String?> showNotesEditor(
   BuildContext context, {
   String? initialText,
+  Future<void> Function(String)? onSave,
 }) {
   return showDialog<String?>(
     context: context,
@@ -14,14 +17,16 @@ Future<String?> showNotesEditor(
     fullscreenDialog: true,
     builder: (ctx) => _NotesEditorDialog(
       initialText: initialText ?? '',
+      onSave: onSave,
     ),
   );
 }
 
 class _NotesEditorDialog extends StatefulWidget {
-  const _NotesEditorDialog({required this.initialText});
+  const _NotesEditorDialog({required this.initialText, this.onSave});
 
   final String initialText;
+  final Future<void> Function(String)? onSave;
 
   @override
   State<_NotesEditorDialog> createState() => _NotesEditorDialogState();
@@ -30,11 +35,17 @@ class _NotesEditorDialog extends StatefulWidget {
 class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   late final TextEditingController _controller;
   final FocusNode _focusNode = FocusNode();
+  bool _isEditing = false;
+  String _savedText = '';
+  // Undo stack: list of text states for Cmd+Z-style revert
+  final List<String> _undoStack = [];
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.initialText);
+    _savedText = widget.initialText;
+    _undoStack.add(widget.initialText);
   }
 
   @override
@@ -44,16 +55,191 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
     super.dispose();
   }
 
-  void _save() {
-    Navigator.of(context).pop(_controller.text);
+  Future<void> _save() async {
+    final text = _controller.text;
+    await widget.onSave?.call(text);
+    if (mounted) {
+      setState(() {
+        _savedText = text;
+        _isEditing = false;
+        // Keep undo stack intact so user can still undo after saving
+      });
+    }
   }
 
-  void _cancel() {
+  /// Undo the last change (Cmd+Z style).
+  void _undo() {
+    if (_undoStack.length <= 1) return;
+    setState(() {
+      _undoStack.removeLast();
+      _controller.text = _undoStack.last;
+    });
+  }
+
+  /// Push current text onto the undo stack.
+  void _pushUndo() {
+    // Avoid duplicate consecutive entries
+    if (_undoStack.isEmpty || _undoStack.last != _controller.text) {
+      setState(() {
+        _undoStack.add(_controller.text);
+      });
+    }
+  }
+
+  /// Whether the current text differs from the saved text.
+  bool get _hasUnsavedChanges => _controller.text != _savedText;
+
+  /// Whether undo is available.
+  bool get _canUndo => _undoStack.length > 1;
+
+  Future<void> _cancel() async {
+    if (_isEditing) {
+      // If in edit mode, ask to discard unsaved changes
+      if (_hasUnsavedChanges) {
+        final shouldDiscard = await _showDiscardDialog();
+        if (!mounted || !shouldDiscard) return;
+      }
+    }
+    // Close the notes editor, then pop the create task sheet underneath
+    // to return to the task overview
     Navigator.of(context).pop(null);
+    // Pop the create task sheet if it's still underneath
+    if (mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  /// Confirm dialog for discarding unsaved changes.
+  Future<bool> _showDiscardDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: const Text('You have unsaved changes that will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.red,
+            ),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  void _toggleEdit() {
+    setState(() {
+      _isEditing = !_isEditing;
+    });
+    if (_isEditing) {
+      _focusNode.requestFocus();
+    }
+  }
+
+  /// Display mode: rendered markdown preview.
+  Widget _buildDisplayMode() {
+    final text = _controller.text.trim();
+    if (text.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.note_outlined, size: 64, color: AppColors.muted),
+            const SizedBox(height: 16),
+            Text(
+              'No notes yet',
+              style: TextStyle(fontSize: 18, color: AppColors.muted),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _toggleEdit,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+              ),
+              child: const Text(
+                'Tap to add notes',
+                style: TextStyle(fontSize: 16),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      child: MarkdownBody(text: text),
+    );
+  }
+
+  /// Edit mode: raw text editor with formatting toolbar.
+  Widget _buildEditMode() {
+    return Column(
+      children: [
+        Container(
+          color: AppColors.surface,
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _FormatButton(icon: Icons.format_bold, label: 'Bold', onPressed: _insertBold),
+              const SizedBox(width: 4),
+              _FormatButton(icon: Icons.format_italic, label: 'Italic', onPressed: _insertItalic),
+              const SizedBox(width: 4),
+              _FormatButton(icon: Icons.code, label: 'Inline code', onPressed: _insertInlineCode),
+              const SizedBox(width: 4),
+              _FormatButton(icon: Icons.code, label: 'Code block', onPressed: _insertCodeBlock, variant: 'block'),
+              const SizedBox(width: 8),
+              _FormatButton(icon: Icons.format_list_bulleted, label: 'Bullet list', onPressed: _insertBullet),
+              const SizedBox(width: 4),
+              _FormatButton(icon: Icons.format_list_numbered, label: 'Numbered list', onPressed: _insertNumbered),
+            ],
+          ),
+        ),
+        const Divider(height: 1, thickness: 1),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: TextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              autofocus: true,
+              maxLines: null,
+              textInputAction: TextInputAction.newline,
+              style: const TextStyle(
+                fontSize: 16,
+                height: 1.6,
+                color: AppColors.text,
+              ),
+              decoration: const InputDecoration(
+                hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
+                hintStyle: TextStyle(
+                  fontSize: 16,
+                  height: 1.6,
+                  color: AppColors.muted,
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
+              onChanged: (_) => _pushUndo(),
+              onSubmitted: (_) => _save(),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// Insert markdown formatting at the cursor or wrap the selected text.
   void _insertFormat({required String before, required String after, String? newLineAfter}) {
+    _pushUndo();
     final text = _controller.text;
     final selection = _controller.selection;
     final selectedText = selection.textInside(text);
@@ -63,7 +249,6 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
 
     if (selection.isCollapsed) {
       // No selection — insert the format markers and place cursor between them
-      final suffix = newLineAfter != null ? '$after$newLineAfter' : after;
       result = text.replaceRange(
         selection.baseOffset,
         selection.extentOffset,
@@ -72,13 +257,13 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
       newCursorPos = selection.baseOffset + before.length;
     } else {
       // Wrap selected text
-      final suffix = newLineAfter != null ? after + newLineAfter : after;
+      final wrappedAfter = newLineAfter != null ? '$after$newLineAfter' : after;
       result = text.replaceRange(
         selection.baseOffset,
         selection.extentOffset,
-        '$before$selectedText$suffix',
+        '$before$selectedText$wrappedAfter',
       );
-      newCursorPos = selection.baseOffset + before.length + selectedText.length + after.length;
+      newCursorPos = selection.baseOffset + before.length + selectedText.length + wrappedAfter.length;
     }
 
     setState(() {
@@ -119,76 +304,27 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: _save,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
+          if (_isEditing && _canUndo)
+            IconButton(
+              icon: const Icon(Icons.undo, color: AppColors.textSoft),
+              onPressed: _undo,
+              tooltip: 'Undo',
             ),
-            child: const Text(
-              'Done',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+          if (_isEditing)
+            IconButton(
+              icon: const Icon(Icons.check, color: AppColors.primary),
+              onPressed: _save,
+              tooltip: 'Save',
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.edit, color: AppColors.primary),
+              onPressed: _toggleEdit,
+              tooltip: 'Edit',
             ),
-          ),
         ],
       ),
-      body: Column(
-        children: [
-          /// Formatting toolbar
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _FormatButton(icon: Icons.format_bold, label: 'Bold', onPressed: _insertBold),
-                const SizedBox(width: 4),
-                _FormatButton(icon: Icons.format_italic, label: 'Italic', onPressed: _insertItalic),
-                const SizedBox(width: 4),
-                _FormatButton(icon: Icons.code, label: 'Inline code', onPressed: _insertInlineCode),
-                const SizedBox(width: 4),
-                _FormatButton(icon: Icons.code, label: 'Code block', onPressed: _insertCodeBlock, variant: 'block'),
-                const SizedBox(width: 8),
-                _FormatButton(icon: Icons.format_list_bulleted, label: 'Bullet list', onPressed: _insertBullet),
-                const SizedBox(width: 4),
-                _FormatButton(icon: Icons.format_list_numbered, label: 'Numbered list', onPressed: _insertNumbered),
-              ],
-            ),
-          ),
-          const Divider(height: 1, thickness: 1),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: TextField(
-                controller: _controller,
-                focusNode: _focusNode,
-                autofocus: true,
-                maxLines: null,
-                textInputAction: TextInputAction.newline,
-                style: const TextStyle(
-                  fontSize: 16,
-                  height: 1.6,
-                  color: AppColors.text,
-                ),
-                decoration: const InputDecoration(
-                  hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
-                  hintStyle: TextStyle(
-                    fontSize: 16,
-                    height: 1.6,
-                    color: AppColors.muted,
-                  ),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                ),
-                onSubmitted: (_) => _save(),
-              ),
-            ),
-          ),
-        ],
-      ),
+      body: _isEditing ? _buildEditMode() : _buildDisplayMode(),
     );
   }
 }

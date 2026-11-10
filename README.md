@@ -24,6 +24,10 @@ Get the latest build for your platform:
 
 - 🗂️ **Vault picker** — choose your Obsidian vault; the app auto-creates `Todoz/todos/`.
 - 📝 **Plain Markdown** — every todo is a real file with YAML frontmatter + body.
+- 🏷️ **Manageable categories** — add or remove categories (spaces); removing a category with assigned tasks is blocked.
+- 📖 **Markdown notes** — task descriptions support syntax-highlighted code blocks with copy and fullscreen viewing.
+- ✏️ **Fullscreen notes editor** — display and edit modes with formatting toolbar (bold, italic, code, lists) and undo support.
+- 📱 **Fullscreen task preview** — swipe up on any task detail to expand to full-width view.
 - 🔁 **Live sync** — file watching + polling pick up edits made in Obsidian or via git.
 - 📱 **GrapheneOS-friendly** — uses Android Storage Access Framework (SAF); no "All files access" required.
 - 🌙 **Night mode** — dark theme design system in deep purple-black, purple, and amber.
@@ -80,7 +84,10 @@ flutter run            # desktop or device
 | Gate | `lib/main.dart` | Persists vault choice & initial route |
 | Model | `lib/models/todo.dart` | `Todo` ↔ Markdown/YAML frontmatter |
 | Backend | `lib/services/vault_backend.dart` | `LocalVaultBackend` / `SafVaultBackend` |
-| Repository | `lib/services/vault_repository.dart` | State, CRUD, & sync loop |
+| Repository | `lib/services/vault_repository.dart` | State, CRUD, sync loop, & space management |
+| Notes editor | `lib/dialogs/notes_editor_dialog.dart` | Fullscreen editor with formatting toolbar & undo |
+| Task detail | `lib/widgets/task_detail_sheet.dart` | Bottom sheet + fullscreen dialog (swipe-up) |
+| Markdown | `lib/widgets/markdown_body.dart` | Code block highlighting, copy, & fullscreen |
 | Android | `VaultFilesPlugin.kt` | SAF file ops over method channel |
 
 ---

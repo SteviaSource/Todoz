@@ -58,11 +58,14 @@ lib/
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
   services/app_feedback.dart       # AppFeedback: explicit haptic/tactile vibration triggers
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef
-  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop
+  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management
   screens/vault_selection_screen.dart
-  screens/home_screen.dart         # list, search, error state, vault dialog
+  screens/home_screen.dart         # list, search, error state, vault dialog, category management
   dialogs/create_task_sheet.dart   # title/notes/category/due (+ due date + time selectors)
+  dialogs/notes_editor_dialog.dart # Fullscreen notes editor: display/edit modes, formatting toolbar, undo
   widgets/task_card.dart
+  widgets/task_detail_sheet.dart   # Task preview bottom sheet + fullscreen dialog (swipe-up to expand)
+  widgets/markdown_body.dart       # Markdown renderer with syntax-highlighted code blocks (copy + fullscreen)
   theme/app_theme.dart             # appTheme() + AppColors
 android/app/src/main/kotlin/com/listodo/todoz/
   VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault"
@@ -81,6 +84,10 @@ repository is connected and ready.
 * `VaultRepository` talks **only** to a `VaultBackend` (never dart:io
 directly). `connect(vaultRef)` picks the backend: `content://` URI →
 `SafVaultBackend`, plain path → `LocalVaultBackend`.
+* **Spaces (categories)** are user-manageable — not hardcoded. `VaultRepository` provides
+`addSpace()`, `removeSpace()` (blocks if space has assigned todos), and `spaceHasTodos()`.
+`reload()` discovers spaces from todos on disk via `_discoverSpaces()` so user-added
+categories appear automatically. Default space is `{'Private'}` for fresh vaults.
 * Sync = `Directory.watch()` where available **+ a 15 s polling snapshot**
 (name+mtime list) that runs safely with re-entry guards. Polling keeps it working on
 Android/GrapheneOS without choking the platform thread.
@@ -134,10 +141,18 @@ guards double-launch with `pickerInFlight`.
 * `VaultRepository.reload` builds a fresh `<Todo>[]` before sorting —
 sorting the `const []` default crashed the app on boot.
 * Widget tests must pump with explicit durations — the repository's poll timer means `pumpAndSettle` never settles.
+* **Dynamic tab count:** When a `TabController` length depends on runtime data (e.g., user-managed spaces),
+do not create the controller in `initState`. Instead, use a child `StatefulWidget` that owns
+its own `TabController` with the correct length, and use `TickerProviderStateMixin` (not
+`SingleTickerProviderStateMixin`) so `didUpdateWidget` can dispose and recreate the controller
+when the tab count changes.
+* **Markdown rendering:** The `markdown` package (7.x) is used with `flutter_highlight` for
+syntax-highlighted code blocks. The atom-one-dark theme matches Obsidian's dark mode.
 
 ## Known issues (accepted for now)
 
 * None — `flutter test` passes in full (including `app_flow_test.dart`).
+* `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
 
 ## App icon
 

@@ -95,15 +95,28 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
   }
 
   Future<void> _openNotesEditor() async {
-    final result = await showNotesEditor(
+    await showNotesEditor(
       context,
       initialText: _notesCtrl.text,
+      onSave: (text) async {
+        if (mounted) {
+          setState(() {
+            _notesCtrl.text = text;
+          });
+        }
+        // Save immediately when editing an existing task
+        if (widget.todo != null && mounted) {
+          final t = widget.todo!;
+          await widget.repo.save(t.copyWith(
+            title: _titleCtrl.text.trim(),
+            body: _notesCtrl.text,
+            due: _due,
+            priority: _priority,
+            space: _space,
+          ));
+        }
+      },
     );
-    if (result != null && mounted) {
-      setState(() {
-        _notesCtrl.text = result;
-      });
-    }
   }
 
   Future<void> _pickTime() async {
