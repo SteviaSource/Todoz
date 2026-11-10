@@ -1,5 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/timezone.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../models/todo.dart';
 
@@ -15,12 +17,14 @@ class NotificationService {
     'todoz_todo',
     'TODOZ reminders',
     importance: Importance.high,
+    priority: Priority.high,
     channelShowBadge: true,
   );
 
   /// Whether a todo should produce a local reminder: it has a due time that
-  /// isn't just a plain calendar date (midnight).
+  /// isn't just a plain calendar date (midnight), and is not completed.
   static bool shouldSchedule(Todo todo) {
+    if (todo.completed) return false;
     final due = todo.due;
     if (due == null) return false;
     if (due.hour == 0 && due.minute == 0 && due.second == 0 && due.millisecond == 0) {
@@ -34,19 +38,43 @@ class NotificationService {
   static int notificationIdFor(String todoId) {
     var hash = 0;
     for (final b in todoId.codeUnits) {
-      hash = (hash * 31 + b) % 0xFFFFFFFF;
+      hash = (hash * 31 + b) % 0x7FFFFFFF;
     }
-    return hash;
+    return hash <= 0 ? 1 : hash;
   }
 
-  /// Initializes the local notifications plugin (best effort).
+  /// Initializes the local notifications plugin and timezones (best effort).
   static Future<void> initialize() async {
     try {
-      await FlutterLocalNotificationsPlugin().initialize(
+      tz.initializeTimeZones();
+      try {
+        final timezoneInfo = await FlutterTimezone.getLocalTimezone();
+        tz.setLocalLocation(tz.getLocation(timezoneInfo.identifier));
+      } catch (_) {
+        // Fallback to default local timezone if device lookup fails.
+      }
+
+      final plugin = FlutterLocalNotificationsPlugin();
+      await plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@drawable/notification_icon'),
         ),
       );
+
+      final androidPlugin = plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin != null) {
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
+            'todoz_todo',
+            'TODOZ reminders',
+            description: 'Notifications for due tasks',
+            importance: Importance.high,
+          ),
+        );
+        await androidPlugin.requestNotificationsPermission();
+        await androidPlugin.requestExactAlarmsPermission();
+      }
     } catch (_) {
       // Platform channels may be unavailable in tests / unsupported hosts.
     }
@@ -56,18 +84,33 @@ class NotificationService {
   static Future<void> schedule(Todo todo) async {
     if (!shouldSchedule(todo)) return;
     try {
+      final scheduledDate = tz.TZDateTime.from(todo.due!, tz.local);
+      final now = tz.TZDateTime.now(tz.local);
+      if (!scheduledDate.isAfter(now)) {
+        // Cannot schedule reminders in the past.
+        return;
+      }
       await FlutterLocalNotificationsPlugin().zonedSchedule(
         id: notificationIdFor(todo.id),
         title: todo.title,
         body: todo.body.trim().isNotEmpty ? todo.body.trim() : todo.title,
-        scheduledDate: TZDateTime.from(todo.due!, UTC),
+        scheduledDate: scheduledDate,
         notificationDetails: const NotificationDetails(
           android: _details,
         ),
-        androidScheduleMode: AndroidScheduleMode.exact,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       );
     } catch (_) {
       // Best effort: notifications must never break task writes.
+    }
+  }
+
+  /// Reschedules all pending reminders for active todos with future due times.
+  static Future<void> rescheduleAll(List<Todo> todos) async {
+    for (final todo in todos) {
+      if (shouldSchedule(todo)) {
+        await schedule(todo);
+      }
     }
   }
 
