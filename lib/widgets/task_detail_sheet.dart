@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../dialogs/create_task_sheet.dart';
+import '../services/app_feedback.dart';
 import '../dialogs/notes_editor_dialog.dart';
 import '../models/todo.dart';
 import '../services/vault_repository.dart';
@@ -121,26 +124,30 @@ class _TaskDetailFullscreenDialogState
         content: Text('Deleted "${t.title}"'),
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () async {
+          onPressed: () {
             snackbarCtrl?.close();
+            final heartbeatTimer = _startHeartbeatPulse();
             homeMessenger.showSnackBar(
-              const SnackBar(
+              SnackBar(
                 content: Row(
                   children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    SizedBox(width: 12),
-                    Text('Restoring task...'),
+                    _HeartPulseAnimation(),
+                    const SizedBox(width: 12),
+                    const Text('Restoring task...'),
                   ],
                 ),
-                duration: Duration(seconds: 5),
+                duration: const Duration(seconds: 5),
               ),
             );
-            await widget.repo.save(t);
-            await widget.repo.reload();
+            // Cancel heartbeat after the SnackBar duration so vibration matches the animation
+            Future.delayed(const Duration(seconds: 5), () => heartbeatTimer?.cancel());
+            // Run restore in the background so the UI stays responsive
+            unawaited(
+              Future.microtask(() async {
+                await widget.repo.save(t);
+                await widget.repo.reload();
+              }),
+            );
           },
         ),
       ),
@@ -209,6 +216,15 @@ class _TaskDetailFullscreenDialogState
         );
       }
     }
+  }
+
+  /// Starts a repeating heartbeat vibration pattern synced to the
+  /// [_HeartPulseAnimation] 1200ms cycle.
+  Timer? _startHeartbeatPulse() {
+    AppFeedback.heartbeat();
+    return Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      AppFeedback.heartbeat();
+    });
   }
 
   @override
@@ -321,7 +337,7 @@ class _TaskDetailFullscreenDialogState
                     const SizedBox(height: 16),
                   ],
                   // Attachments
-                  AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
+                  AttachmentsList(todoId: todo.id, backend: widget.repo.backend, repo: widget.repo),
                 ],
               ),
             ),
@@ -465,26 +481,30 @@ class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
         content: Text('Deleted "${t.title}"'),
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () async {
+          onPressed: () {
             snackbarCtrl?.close();
+            final heartbeatTimer = _startHeartbeatPulse();
             homeMessenger.showSnackBar(
-              const SnackBar(
+              SnackBar(
                 content: Row(
                   children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    SizedBox(width: 12),
-                    Text('Restoring task...'),
+                    _HeartPulseAnimation(),
+                    const SizedBox(width: 12),
+                    const Text('Restoring task...'),
                   ],
                 ),
-                duration: Duration(seconds: 5),
+                duration: const Duration(seconds: 5),
               ),
             );
-            await widget.repo.save(t);
-            await widget.repo.reload();
+            // Cancel heartbeat after the SnackBar duration so vibration matches the animation
+            Future.delayed(const Duration(seconds: 5), () => heartbeatTimer?.cancel());
+            // Run restore in the background so the UI stays responsive
+            unawaited(
+              Future.microtask(() async {
+                await widget.repo.save(t);
+                await widget.repo.reload();
+              }),
+            );
           },
         ),
       ),
@@ -512,6 +532,15 @@ class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
         }
       },
     );
+  }
+
+  /// Starts a repeating heartbeat vibration pattern synced to the
+  /// [_HeartPulseAnimation] 1200ms cycle.
+  Timer? _startHeartbeatPulse() {
+    AppFeedback.heartbeat();
+    return Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      AppFeedback.heartbeat();
+    });
   }
 
   void _onDragEnd(DragEndDetails details) {
@@ -673,7 +702,7 @@ class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
                       const SizedBox(height: 16),
                     ],
                     // Attachments
-                    AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
+                    AttachmentsList(todoId: todo.id, backend: widget.repo.backend, repo: widget.repo),
                   ],
                 ),
               ),
@@ -706,5 +735,66 @@ class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
         ),
       ),
     );
+  }
+}
+
+/// A heart icon that pulses like a heartbeat while a task is being restored.
+class _HeartPulseAnimation extends StatefulWidget {
+  const _HeartPulseAnimation();
+
+  @override
+  State<_HeartPulseAnimation> createState() => _HeartPulseAnimationState();
+}
+
+class _HeartPulseAnimationState extends State<_HeartPulseAnimation>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = _controller.value;
+        double scale;
+        if (t < 0.15) {
+          scale = 1.0 + 0.35 * _easeOutBack((t / 0.15).clamp(0, 1));
+        } else if (t < 0.3) {
+          scale = 1.0 + 0.2 * _easeOutBack(((t - 0.15) / 0.15).clamp(0, 1));
+        } else {
+          scale = 1.0;
+        }
+        return Transform.scale(
+          scale: scale,
+          child: Icon(
+            Icons.favorite,
+            color: scheme.primary,
+            size: 22,
+          ),
+        );
+      },
+    );
+  }
+
+  double _easeOutBack(double t) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * (t - 1) * (t - 1) * (t - 1) + c1 * (t - 1) * (t - 1);
   }
 }

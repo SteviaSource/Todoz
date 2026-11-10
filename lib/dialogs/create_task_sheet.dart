@@ -586,6 +586,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                         AttachmentsList(
                           backend: widget.repo.backend,
                           todoId: widget.todo!.id,
+                          repo: widget.repo,
                         ),
                       ],
                       if (_pendingAttachments.isNotEmpty) ...[

@@ -161,7 +161,7 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
         children: [
           MarkdownBody(text: text),
           if (widget.todo != null && widget.repo != null)
-            AttachmentsList(todoId: widget.todo!.id, backend: widget.repo!.backend),
+            AttachmentsList(todoId: widget.todo!.id, backend: widget.repo!.backend, repo: widget.repo),
         ],
       ),
     );

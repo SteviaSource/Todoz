@@ -28,4 +28,15 @@ class AppFeedback {
     HapticFeedback.heavyImpact();
     HapticFeedback.warningNotification();
   }
+
+  /// A heartbeat-style pulse pattern: strong beat, small beat, then rest.
+  /// Matches the [_HeartPulseAnimation] visual timing (1200ms cycle).
+  static void heartbeat() {
+    // Strong beat (lub)
+    HapticFeedback.heavyImpact();
+    // Small beat (dub) after 180ms
+    Future.delayed(const Duration(milliseconds: 180), () {
+      HapticFeedback.mediumImpact();
+    });
+  }
 }

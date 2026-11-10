@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../services/vault_backend.dart';
+import '../services/vault_repository.dart';
 
 /// Returns true if the file is a previewable image type.
 bool isPreviewableImage(String fileName) {
@@ -549,10 +550,13 @@ class AttachmentsList extends StatefulWidget {
     super.key,
     required this.todoId,
     required this.backend,
+    this.repo,
   });
 
   final String todoId;
   final VaultBackend backend;
+  /// Optional repository reference to listen for reload events.
+  final VaultRepository? repo;
 
   @override
   State<AttachmentsList> createState() => _AttachmentsListState();
@@ -565,6 +569,38 @@ class _AttachmentsListState extends State<AttachmentsList> {
   void initState() {
     super.initState();
     _attachmentsFuture = widget.backend.listAttachments(widget.todoId);
+    // Listen for repo changes and refresh the attachment list
+    if (widget.repo != null) {
+      widget.repo!.addListener(_onRepoChanged);
+    }
+  }
+
+  @override
+  void didUpdateWidget(AttachmentsList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Handle repo change
+    if (oldWidget.repo != widget.repo) {
+      oldWidget.repo?.removeListener(_onRepoChanged);
+      widget.repo?.addListener(_onRepoChanged);
+    }
+    // Handle todoId change
+    if (oldWidget.todoId != widget.todoId) {
+      _attachmentsFuture = widget.backend.listAttachments(widget.todoId);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.repo?.removeListener(_onRepoChanged);
+    super.dispose();
+  }
+
+  void _onRepoChanged() {
+    if (mounted) {
+      setState(() {
+        _attachmentsFuture = widget.backend.listAttachments(widget.todoId);
+      });
+    }
   }
 
   void _refresh() {
