@@ -1,6 +1,10 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../models/todo.dart';
+import '../services/vault_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/attachment_widget.dart';
 import '../widgets/markdown_body.dart';
 
 /// Fullscreen dialog for editing task notes/description.
@@ -10,6 +14,8 @@ Future<String?> showNotesEditor(
   BuildContext context, {
   String? initialText,
   Future<void> Function(String)? onSave,
+  Todo? todo,
+  VaultRepository? repo,
 }) {
   return showDialog<String?>(
     context: context,
@@ -18,15 +24,24 @@ Future<String?> showNotesEditor(
     builder: (ctx) => _NotesEditorDialog(
       initialText: initialText ?? '',
       onSave: onSave,
+      todo: todo,
+      repo: repo,
     ),
   );
 }
 
 class _NotesEditorDialog extends StatefulWidget {
-  const _NotesEditorDialog({required this.initialText, this.onSave});
+  const _NotesEditorDialog({
+    required this.initialText,
+    this.onSave,
+    this.todo,
+    this.repo,
+  });
 
   final String initialText;
   final Future<void> Function(String)? onSave;
+  final Todo? todo;
+  final VaultRepository? repo;
 
   @override
   State<_NotesEditorDialog> createState() => _NotesEditorDialogState();
@@ -174,7 +189,14 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
     }
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-      child: MarkdownBody(text: text),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MarkdownBody(text: text),
+          if (widget.todo != null && widget.repo != null)
+            AttachmentsList(todoId: widget.todo!.id, backend: widget.repo!.backend),
+        ],
+      ),
     );
   }
 
@@ -199,6 +221,12 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
               _FormatButton(icon: Icons.format_list_bulleted, label: 'Bullet list', onPressed: _insertBullet),
               const SizedBox(width: 4),
               _FormatButton(icon: Icons.format_list_numbered, label: 'Numbered list', onPressed: _insertNumbered),
+              const SizedBox(width: 8),
+              _FormatButton(
+                icon: Icons.attach_file,
+                label: 'Attach file',
+                onPressed: widget.todo != null && widget.repo != null ? _attachFile : () {},
+              ),
             ],
           ),
         ),
@@ -282,6 +310,48 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   void _insertCodeBlock() => _insertFormat(before: '```\n', after: '\n```', newLineAfter: '\n');
   void _insertBullet() => _insertFormat(before: '- ', after: '');
   void _insertNumbered() => _insertFormat(before: '1. ', after: '');
+
+  /// Pick a file and attach it to the vault.
+  Future<void> _attachFile() async {
+    final todo = widget.todo;
+    final repo = widget.repo;
+    if (todo == null || repo == null) return;
+
+    try {
+      final files = await FilePicker.pickFiles();
+      if (files.isEmpty) return;
+
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final fileName = file.name;
+        await repo.backend.writeAttachment(
+          id: todo.id,
+          fileName: fileName,
+          bytes: bytes,
+        );
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${files.length} file${files.length > 1 ? 's' : ''} attached',
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to attach file: $e'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

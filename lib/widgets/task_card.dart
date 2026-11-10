@@ -2,27 +2,91 @@ import 'package:flutter/material.dart';
 
 import '../models/todo.dart';
 import '../services/app_feedback.dart';
+import '../services/vault_backend.dart';
 import '../theme/app_theme.dart';
+import 'link_preview.dart';
 import 'task_badges.dart';
 
+/// Returns the set of attachment badge types present for a todo.
+Set<AttachmentBadgeType> getAttachmentBadgeTypes(
+  Todo todo,
+  List<String> attachmentFiles,
+) {
+  final types = <AttachmentBadgeType>{};
+  // Check for links in the body text
+  if (extractUrls(todo.body).isNotEmpty) {
+    types.add(AttachmentBadgeType.link);
+  }
+  // Check attachment file types
+  for (final file in attachmentFiles) {
+    final ext = file.split('.').last.toLowerCase();
+    if (ext == 'pdf') {
+      types.add(AttachmentBadgeType.pdf);
+    } else if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].contains(ext)) {
+      types.add(AttachmentBadgeType.image);
+    }
+  }
+  return types;
+}
+
 /// One task row, styled after the design's task_list cards.
-class TaskCard extends StatelessWidget {
+class TaskCard extends StatefulWidget {
   const TaskCard({
     super.key,
     required this.todo,
     required this.onToggle,
     required this.onDelete,
     required this.onTap,
+    this.backend,
   });
 
   final Todo todo;
   final VoidCallback onToggle;
   final VoidCallback onDelete;
   final VoidCallback onTap;
+  final VaultBackend? backend;
+
+  @override
+  State<TaskCard> createState() => _TaskCardState();
+}
+
+class _TaskCardState extends State<TaskCard> {
+  Set<AttachmentBadgeType> _badgeTypes = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAttachmentTypes();
+  }
+
+  Future<void> _loadAttachmentTypes() async {
+    final backend = widget.backend;
+    if (backend == null) return;
+    try {
+      final files = await backend.listAttachments(widget.todo.id);
+      if (mounted) {
+        setState(() {
+          _badgeTypes = getAttachmentBadgeTypes(widget.todo, files);
+        });
+      }
+    } catch (_) {
+      // Ignore errors — badges are optional
+    }
+  }
+
+  @override
+  void didUpdateWidget(TaskCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.todo.id != widget.todo.id) {
+      _badgeTypes = const {};
+      _loadAttachmentTypes();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    final todo = widget.todo;
     final isToday = todo.due != null &&
         DateTime(now.year, now.month, now.day) ==
             DateTime(todo.due!.year, todo.due!.month, todo.due!.day);
@@ -33,7 +97,7 @@ class TaskCard extends StatelessWidget {
       confirmDismiss: (direction) async {
         if (direction == DismissDirection.startToEnd) {
           AppFeedback.medium();
-          onToggle();
+          widget.onToggle();
           return false; // Don't remove from tree, just toggle completed
         } else {
           return true; // Let onDelete handle confirmation / removal
@@ -41,7 +105,7 @@ class TaskCard extends StatelessWidget {
       },
       onDismissed: (direction) {
         if (direction == DismissDirection.endToStart) {
-          onDelete();
+          widget.onDelete();
         }
       },
       background: Container(
@@ -69,7 +133,7 @@ class TaskCard extends StatelessWidget {
         child: const Icon(Icons.delete_outline, color: Colors.redAccent),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
           margin: const EdgeInsets.only(bottom: 8),
@@ -83,7 +147,7 @@ class TaskCard extends StatelessWidget {
               IconButton(
                 onPressed: () {
                   AppFeedback.medium();
-                  onToggle();
+                  widget.onToggle();
                 },
                 icon: todo.completed
                     ? const Icon(Icons.check_circle,
@@ -139,6 +203,7 @@ class TaskCard extends StatelessWidget {
                         if (todo.category.isNotEmpty)
                           TaskInfoChip(label: todo.category),
                         TaskPriorityBadge(priority: todo.priority),
+                        ..._badgeTypes.map((type) => TaskAttachmentBadge(type: type)),
                       ],
                     ),
                   ],

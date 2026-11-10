@@ -98,6 +98,8 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
     await showNotesEditor(
       context,
       initialText: _notesCtrl.text,
+      todo: widget.todo,
+      repo: widget.repo,
       onSave: (text) async {
         if (mounted) {
           setState(() {

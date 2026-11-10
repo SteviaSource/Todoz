@@ -275,6 +275,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
               for (final s in widget.spaces) Tab(text: s),
             ],
           ),
+          const SizedBox(height: 8),
           TextField(
             controller: widget.searchCtrl,
             onChanged: widget.onSearchChanged,
@@ -295,7 +296,20 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: _buildList(),
+            child: GestureDetector(
+              onHorizontalDragEnd: (details) {
+                if (details.velocity.pixelsPerSecond.dx > 300) {
+                  // Swipe right → previous tab
+                  final newIndex = (_tabs.index - 1).clamp(0, widget.spaces.length - 1);
+                  _tabs.animateTo(newIndex);
+                } else if (details.velocity.pixelsPerSecond.dx < -300) {
+                  // Swipe left → next tab
+                  final newIndex = (_tabs.index + 1).clamp(0, widget.spaces.length - 1);
+                  _tabs.animateTo(newIndex);
+                }
+              },
+              child: _buildList(),
+            ),
           ),
         ],
       ),
@@ -338,6 +352,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
               onToggle: () => widget.onToggle(item),
               onDelete: () => widget.onDelete(item),
               onTap: () => widget.onTap(item),
+              backend: widget.repo.backend,
             ),
           );
         },

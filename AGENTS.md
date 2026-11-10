@@ -57,18 +57,20 @@ lib/
   main.dart                        # TodozApp + VaultGate (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
   services/app_feedback.dart       # AppFeedback: explicit haptic/tactile vibration triggers
-  services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef
+  services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + writeAttachment
   services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management
   screens/vault_selection_screen.dart
   screens/home_screen.dart         # list, search, error state, vault dialog, category management
   dialogs/create_task_sheet.dart   # title/notes/category/due (+ due date + time selectors)
-  dialogs/notes_editor_dialog.dart # Fullscreen notes editor: display/edit modes, formatting toolbar, undo
+  dialogs/notes_editor_dialog.dart # Fullscreen notes editor: display/edit modes, formatting toolbar, undo, file attachments
   widgets/task_card.dart
   widgets/task_detail_sheet.dart   # Task preview bottom sheet + fullscreen dialog (swipe-up to expand)
   widgets/markdown_body.dart       # Markdown renderer with syntax-highlighted code blocks (copy + fullscreen)
+  widgets/link_preview.dart        # URL extraction and clickable link cards with favicons
+  widgets/attachment_widget.dart   # Attachment cards with file-type icons, size display, and open-in-app
   theme/app_theme.dart             # appTheme() + AppColors
 android/app/src/main/kotlin/com/listodo/todoz/
-  VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault"
+  VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault" (includes copyFile, listAttachments, readAttachment, openFile)
   MainActivity.kt                  # forwards onActivityResult to the plugin
 test/
   todo_markdown_test.dart
@@ -123,8 +125,15 @@ builds against SDK 36 → keep it out of `pubspec.yaml`.
 (`com.android.documentsui.picker.PickActivity`) doesn't declare that
 category, so adding it makes intent resolution fail with "No activity
 found to handle intent" (verified on the Pixel 9 Pro XL).
-* `file_picker` 13.x API: use static `FilePicker.getDirectoryPath(...)`,
-not `FilePicker.platform`.
+* `file_picker` 13.x API: use static methods (`FilePicker.getDirectoryPath(...)`,
+`FilePicker.pickFiles()`) — never `FilePicker.platform`. `pickFiles()` returns
+`List<PlatformFile>` directly (not `FilePickerResult?`).
+* **File attachments** are stored in `<vault>/Todoz/attachments/<todo_id>/<filename>`.
+`VaultBackend` provides `writeAttachment()`, `listAttachments()`, `readAttachment()`, and
+`openAttachment()`. The notes editor toolbar provides an "Attach file" button. Attached
+files are displayed as clickable cards in the task detail views (below Notes) and inline
+in the notes editor display mode. Tapping an attachment opens it with the system's default
+app for that file type.
 * SAF picker outcome is **pushed** to Dart on the `listodo/vault_result`
 channel (`openVaultResult`, `{uri: String?}`); `SafVaultBackend.pick()`
 awaits a completer. A `MethodChannel.Result` is one-shot — never store

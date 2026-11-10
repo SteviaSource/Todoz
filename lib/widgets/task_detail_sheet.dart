@@ -6,6 +6,7 @@ import '../dialogs/notes_editor_dialog.dart';
 import '../models/todo.dart';
 import '../services/vault_repository.dart';
 import '../theme/app_theme.dart';
+import 'attachment_widget.dart';
 import 'link_preview.dart';
 import 'markdown_body.dart';
 import 'task_badges.dart';
@@ -68,6 +69,8 @@ class _TaskDetailFullscreenDialogState
     await showNotesEditor(
       context,
       initialText: widget.todo.body,
+      todo: widget.todo,
+      repo: widget.repo,
       onSave: (text) async {
         if (mounted) {
           await widget.repo.save(widget.todo.copyWith(body: text));
@@ -183,8 +186,9 @@ class _TaskDetailFullscreenDialogState
               MarkdownBody(text: todo.body),
               const SizedBox(height: 16),
             ],
+            // Attachments
+            AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
             const SizedBox(height: 8),
-            // Action buttons
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -278,6 +282,8 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
     await showNotesEditor(
       context,
       initialText: widget.todo.body,
+      todo: widget.todo,
+      repo: widget.repo,
       onSave: (text) async {
         if (mounted) {
           await widget.repo.save(widget.todo.copyWith(body: text));
@@ -387,6 +393,8 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                 MarkdownBody(text: todo.body),
                 const SizedBox(height: 16),
               ],
+              // Attachments
+              AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,

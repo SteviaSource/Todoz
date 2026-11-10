@@ -155,6 +155,49 @@ class VaultFilesPlugin : FlutterPlugin {
                         deleteFile(ctx, arg(call, "uri"), arg(call, "path"))
                         result.success(true)
                     }
+                    "copyFile" -> {
+                        copyFile(
+                            ctx,
+                            arg(call, "uri"),
+                            arg(call, "path"),
+                            call.argument<ByteArray>("bytes")
+                                ?: throw IllegalArgumentException("missing bytes")
+                        )
+                        result.success(true)
+                    }
+                    "listAttachments" -> {
+                        result.success(listAttachments(
+                            ctx,
+                            arg(call, "uri"),
+                            arg(call, "id"),
+                        ))
+                    }
+                    "readAttachment" -> {
+                        result.success(readAttachment(
+                            ctx,
+                            arg(call, "uri"),
+                            arg(call, "id"),
+                            arg(call, "fileName"),
+                        ))
+                    }
+                    "openFile" -> {
+                        openFile(
+                            ctx,
+                            arg(call, "uri"),
+                            arg(call, "id"),
+                            arg(call, "fileName"),
+                        )
+                        result.success(true)
+                    }
+                    "deleteAttachment" -> {
+                        deleteAttachment(
+                            ctx,
+                            arg(call, "uri"),
+                            arg(call, "id"),
+                            arg(call, "fileName"),
+                        )
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -356,6 +399,108 @@ class VaultFilesPlugin : FlutterPlugin {
         ) ?: return
         val file = (dir.listFiles() ?: emptyArray())
             .firstOrNull { it.name == parts.last() && it.isFile }
+        if (file != null) {
+            file.delete()
+        }
+    }
+
+    /**
+     * Write binary data (received from Dart) into the vault at the specified
+     * relative path.
+     */
+    private fun copyFile(ctx: Context, uriString: String, relPath: String, bytes: ByteArray) {
+        val parts = relPath.split("/").filter { it.isNotEmpty() }
+        if (parts.isEmpty()) throw IllegalArgumentException("empty path")
+
+        // Ensure parent directory exists
+        val parentPath = parts.dropLast(1).joinToString("/")
+        val dir = if (parentPath.isEmpty()) {
+            DocumentFile.fromTreeUri(ctx, Uri.parse(uriString))
+        } else {
+            ensureDir(ctx, uriString, parentPath)
+        } ?: throw IllegalStateException("parent directory not found: $parentPath")
+
+        val fileName = parts.last()
+
+        // Create or find the destination file
+        val existing = (dir.listFiles() ?: emptyArray())
+            .firstOrNull { it.name == fileName && it.isFile }
+
+        val destFile = existing ?: dir.createFile("*/*", fileName)
+            ?: throw IllegalStateException("could not create file: $fileName")
+
+        // Write binary data to destination
+        ctx.contentResolver.openOutputStream(destFile.uri, "wt")?.use { output ->
+            output.write(bytes)
+        } ?: throw IllegalStateException("cannot write to: $relPath")
+    }
+
+    /**
+     * List all files in the attachments folder for a given todo ID.
+     */
+    private fun listAttachments(ctx: Context, uriString: String, todoId: String): ArrayList<String> {
+        val out = ArrayList<String>()
+        val dir = resolveDir(
+            ctx, Uri.parse(uriString), "Todoz/attachments/$todoId"
+        ) ?: return out
+        val files = dir.listFiles() ?: return out
+        for (f in files) {
+            if (f.isFile) {
+                val name = f.name
+                if (name != null) out.add(name)
+            }
+        }
+        return out
+    }
+
+    /**
+     * Read the binary content of an attachment file.
+     */
+    private fun readAttachment(ctx: Context, uriString: String, todoId: String, fileName: String): ByteArray {
+        val dir = resolveDir(
+            ctx, Uri.parse(uriString), "Todoz/attachments/$todoId"
+        ) ?: throw IllegalStateException("attachments folder not found: $todoId")
+        val file = (dir.listFiles() ?: emptyArray())
+            .firstOrNull { it.name == fileName && it.isFile }
+            ?: throw IllegalStateException("attachment not found: $fileName")
+        return ctx.contentResolver.openInputStream(file.uri)
+            ?.use { it.readBytes() }
+            ?: throw IllegalStateException("cannot read: $fileName")
+    }
+
+    /**
+     * Open an attachment file with the default system app.
+     */
+    private fun openFile(ctx: Context, uriString: String, todoId: String, fileName: String) {
+        val dir = resolveDir(
+            ctx, Uri.parse(uriString), "Todoz/attachments/$todoId"
+        ) ?: throw IllegalStateException("attachments folder not found: $todoId")
+        val file = (dir.listFiles() ?: emptyArray())
+            .firstOrNull { it.name == fileName && it.isFile }
+            ?: throw IllegalStateException("attachment not found: $fileName")
+
+        val mimeType = ctx.contentResolver.getType(file.uri) ?: "*/*"
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(file.uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        // Use a try-catch because there might be no app to handle the MIME type
+        try {
+            ctx.startActivity(intent)
+        } catch (e: Exception) {
+            // Silently ignore — no app found for this file type
+        }
+    }
+
+    /**
+     * Delete an attachment file from the vault.
+     */
+    private fun deleteAttachment(ctx: Context, uriString: String, todoId: String, fileName: String) {
+        val dir = resolveDir(
+            ctx, Uri.parse(uriString), "Todoz/attachments/$todoId"
+        ) ?: return
+        val file = (dir.listFiles() ?: emptyArray())
+            .firstOrNull { it.name == fileName && it.isFile }
         if (file != null) {
             file.delete()
         }
