@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/vault_repository.dart';
+import '../widgets/attachment_widget.dart';
+import '../widgets/markdown_body.dart';
 import 'notes_editor_dialog.dart';
 
 /// Bottom sheet for creating (or editing, when [todo] is given) a task:
@@ -87,6 +89,8 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
   String _space = 'Private';
   bool _saving = false;
   bool _showNewSpaceInput = false;
+  // Pending attachments for new tasks (written after create)
+  final List<Map<String, dynamic>> _pendingAttachments = [];
 
   @override
   void initState() {
@@ -110,6 +114,16 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
     super.dispose();
   }
 
+  void _setToday() {
+    setState(() {
+      final now = DateTime.now();
+      _due = DateTime(now.year, now.month, now.day);
+      if (_dueHasTime && _due != null) {
+        _due = DateTime(_due!.year, _due!.month, _due!.day, _due!.hour, _due!.minute);
+      }
+    });
+  }
+
   Future<void> _pickDate() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
@@ -129,8 +143,11 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
     );
     if (picked != null) {
       setState(() {
-        _due = DateTime(picked.year, picked.month, picked.day);
-        _dueHasTime = false;
+        if (_dueHasTime && _due != null) {
+          _due = DateTime(picked.year, picked.month, picked.day, _due!.hour, _due!.minute);
+        } else {
+          _due = DateTime(picked.year, picked.month, picked.day);
+        }
       });
     }
   }
@@ -194,6 +211,23 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
           priority: _priority,
           space: _space,
         );
+        // Write pending attachments after task is created
+        if (_pendingAttachments.isNotEmpty) {
+          // The todo was just created — find it by title/space or reload to get the ID
+          await widget.repo.reload();
+          final createdTodo = widget.repo.todos.firstWhere(
+            (t) => t.title == _titleCtrl.text.trim() && t.space == _space,
+            orElse: () => widget.repo.todos.first,
+          );
+          for (final att in _pendingAttachments) {
+            await widget.repo.backend.writeAttachment(
+              id: createdTodo.id,
+              fileName: att['fileName'],
+              bytes: att['bytes'],
+            );
+          }
+          _pendingAttachments.clear();
+        }
       } else {
         final t = widget.todo!;
         await widget.repo.save(t.copyWith(
@@ -211,21 +245,36 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
   }
 
   Future<void> _attachFile() async {
-    final todo = widget.todo;
-    if (todo == null) return;
-
     try {
       final files = await FilePicker.pickFiles();
       if (files.isEmpty) return;
 
-      for (final file in files) {
-        final bytes = await file.readAsBytes();
-        final fileName = file.name;
-        await widget.repo.backend.writeAttachment(
-          id: todo.id,
-          fileName: fileName,
-          bytes: bytes,
-        );
+      if (widget.todo != null) {
+        // Editing existing task — write directly
+        for (final file in files) {
+          final bytes = await file.readAsBytes();
+          final fileName = file.name;
+          await widget.repo.backend.writeAttachment(
+            id: widget.todo!.id,
+            fileName: fileName,
+            bytes: bytes,
+          );
+        }
+        await widget.repo.reload();
+      } else {
+        // Creating new task — store pending
+        final pending = <Map<String, dynamic>>[];
+        for (final file in files) {
+          pending.add({
+            'fileName': file.name,
+            'bytes': await file.readAsBytes(),
+          });
+        }
+        if (mounted) {
+          setState(() {
+            _pendingAttachments.addAll(pending);
+          });
+        }
       }
 
       if (mounted) {
@@ -305,65 +354,66 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                       Row(
                         children: [
                           Expanded(
-                            child: TextFormField(
-                              controller: _notesCtrl,
-                              maxLines: 3,
-                              textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                hintText: 'Notes (Markdown is fine)',
+                            child: DropdownButtonFormField<TodoPriority>(
+                              initialValue: _priority,
+                              decoration: InputDecoration(
+                                labelText: 'Priority',
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                               ),
+                              items: TodoPriority.values.map((p) {
+                                return DropdownMenuItem<TodoPriority>(
+                                  value: p,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: p.badgeColor,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(p.label),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() => _priority = v);
+                                  if (v == TodoPriority.today) {
+                                    _setToday();
+                                  }
+                                }
+                              },
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          IconButton(
-                            icon: Icon(Icons.attach_file, size: 22, color: scheme.onSurfaceVariant),
-                            tooltip: 'Attach file',
-                            onPressed: widget.todo != null ? _attachFile : null,
-                          ),
-                          const SizedBox(width: 4),
-                          IconButton(
-                            icon: Icon(Icons.open_in_full, size: 22, color: scheme.onSurfaceVariant),
-                            tooltip: 'Edit notes in full screen',
-                            onPressed: _openNotesEditor,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: TodoPriority.values.map((p) {
-                          return _PillChip(
-                            label: p.label,
-                            selected: p == _priority,
-                            badgeColor: p.badgeColor,
-                            badgeTextColor: p.badgeTextColor,
-                            onSelected: () => setState(() => _priority = p),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final s in widget.repo.spaces)
-                            _PillChip(
-                              label: s,
-                              selected: s == _space,
-                              badgeColor: scheme.primary,
-                              badgeTextColor: scheme.onPrimary,
-                              onSelected: () => setState(() {
-                                _space = s;
-                                _showNewSpaceInput = false;
-                              }),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _space.isNotEmpty ? _space : null,
+                              decoration: InputDecoration(
+                                labelText: 'Category',
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                              ),
+                              items: widget.repo.spaces.map((s) {
+                                return DropdownMenuItem<String>(
+                                  value: s,
+                                  child: Text(s),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() {
+                                    _space = v;
+                                    _showNewSpaceInput = false;
+                                  });
+                                }
+                              },
                             ),
-                          _PillChip(
-                            label: '+ New',
-                            selected: _showNewSpaceInput,
-                            badgeColor: scheme.secondary,
-                            badgeTextColor: scheme.onSecondary,
-                            onSelected: () => setState(() => _showNewSpaceInput = true),
                           ),
                         ],
                       ),
@@ -426,35 +476,11 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                               label: Text(
                                 _due == null
                                     ? 'Due date'
-                                    : _dueHasTime
-                                        ? '${DateFormat('EEE, MMM d').format(_due!)} · ${DateFormat('h:mm a').format(_due!)}'
-                                        : DateFormat('EEE, MMM d').format(_due!),
+                                    : DateFormat('EEE, MMM d').format(_due!),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ),
-                          if (_due != null) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _pickTime,
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor:
-                                      _dueHasTime ? scheme.secondary : scheme.onSurfaceVariant,
-                                  side: BorderSide(
-                                    color: _dueHasTime ? scheme.secondary : scheme.outlineVariant,
-                                  ),
-                                ),
-                                icon: const Icon(Icons.schedule, size: 18),
-                                label: Text(
-                                  _dueHasTime
-                                      ? DateFormat('h:mm a').format(_due!)
-                                      : 'No time',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ],
                           if (_due != null) ...[
                             const SizedBox(width: 8),
                             IconButton(
@@ -466,8 +492,140 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                               tooltip: 'Clear date',
                             ),
                           ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _due != null ? _pickTime : null,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor:
+                                    _dueHasTime ? scheme.secondary : scheme.onSurfaceVariant,
+                                side: BorderSide(
+                                  color: _dueHasTime ? scheme.secondary : scheme.outlineVariant,
+                                ),
+                              ),
+                              icon: const Icon(Icons.schedule, size: 18),
+                              label: Text(
+                                _dueHasTime
+                                    ? DateFormat('h:mm a').format(_due!)
+                                    : 'No time',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          if (_dueHasTime) ...[
+                            const SizedBox(width: 8),
+                            IconButton(
+                              onPressed: () {
+                                setState(() {
+                                  if (_due != null) {
+                                    _due = DateTime(_due!.year, _due!.month, _due!.day);
+                                  }
+                                  _dueHasTime = false;
+                                });
+                              },
+                              icon: Icon(Icons.close, size: 18, color: scheme.outline),
+                              tooltip: 'Clear time',
+                            ),
+                          ],
                         ],
                       ),
+                      const SizedBox(height: 14),
+                      InkWell(
+                        onTap: _openNotesEditor,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Notes',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(Icons.attach_file, size: 20, color: scheme.onSurfaceVariant),
+                                    tooltip: 'Attach file',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    onPressed: _attachFile,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              _notesCtrl.text.isEmpty
+                                ? Text(
+                                    'No notes yet',
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  )
+                                : SizedBox(
+                                    height: 200,
+                                    child: SingleChildScrollView(
+                                      child: MarkdownBody(text: _notesCtrl.text),
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (widget.todo != null) ...[
+                        const SizedBox(height: 14),
+                        AttachmentsList(
+                          backend: widget.repo.backend,
+                          todoId: widget.todo!.id,
+                        ),
+                      ],
+                      if (_pendingAttachments.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          'Pending attachments',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ..._pendingAttachments.map((att) {
+                          final fileName = att['fileName'] as String;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              children: [
+                                Icon(Icons.attach_file, size: 18, color: scheme.secondary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    fileName,
+                                    style: TextStyle(color: scheme.onSurface),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Text(
+                                  '${(att['bytes'] as List<int>).length} B',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
                     ],
                   ),
                 ),
@@ -502,47 +660,3 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
   }
 }
 
-class _PillChip extends StatelessWidget {
-  const _PillChip({
-    required this.label,
-    required this.selected,
-    required this.badgeColor,
-    required this.badgeTextColor,
-    required this.onSelected,
-  });
-
-  final String label;
-  final bool selected;
-  final Color badgeColor;
-  final Color badgeTextColor;
-  final VoidCallback onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: () {
-        AppFeedback.selection();
-        onSelected();
-      },
-      enableFeedback: false,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: selected ? badgeColor : scheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: selected ? badgeColor : scheme.outlineVariant),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          color: selected ? badgeTextColor : scheme.onSurfaceVariant,
-        ),
-      ),
-      ),
-    );
-  }
-}

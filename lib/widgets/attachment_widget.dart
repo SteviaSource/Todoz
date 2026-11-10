@@ -118,13 +118,8 @@ class _AttachmentCardState extends State<AttachmentCard> {
     }
   }
 
-  Future<void> _open() async {
-    // For images, show fullscreen preview
-    if (isPreviewableImage(widget.fileName) && _imageBytes != null) {
-      _showImagePreview();
-      return;
-    }
-    // For other files, open in system app
+  /// Opens the file in the system's default app.
+  Future<void> _openInApp() async {
     try {
       await widget.backend.openAttachment(widget.todoId, widget.fileName);
     } catch (e) {
@@ -136,6 +131,15 @@ class _AttachmentCardState extends State<AttachmentCard> {
           ),
         );
       }
+    }
+  }
+
+  /// Tapping the card: show inline preview for images, open in app for others.
+  void _onTap() {
+    if (isPreviewableImage(widget.fileName) && _imageBytes != null) {
+      _showImagePreview();
+    } else {
+      _openInApp();
     }
   }
 
@@ -214,7 +218,7 @@ class _AttachmentCardState extends State<AttachmentCard> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: _open,
+        onTap: _onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
           decoration: BoxDecoration(
@@ -263,7 +267,7 @@ class _AttachmentCardState extends State<AttachmentCard> {
                           child: IconButton(
                             icon: const Icon(Icons.open_in_new, size: 18, color: Colors.white),
                             tooltip: 'Open in app',
-                            onPressed: _open,
+                            onPressed: _openInApp,
                             constraints: const BoxConstraints(),
                             padding: EdgeInsets.zero,
                           ),
@@ -340,7 +344,7 @@ class _AttachmentCardState extends State<AttachmentCard> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: _open,
+        onTap: _onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -389,7 +393,7 @@ class _AttachmentCardState extends State<AttachmentCard> {
               IconButton(
                 icon: const Icon(Icons.open_in_new, size: 18),
                 tooltip: 'Open in app',
-                onPressed: _open,
+                onPressed: _openInApp,
                 padding: const EdgeInsets.all(4),
                 constraints: const BoxConstraints(),
                 color: scheme.secondary,

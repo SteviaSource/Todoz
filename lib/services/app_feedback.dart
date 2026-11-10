@@ -17,13 +17,15 @@ class AppFeedback {
     HapticFeedback.lightImpact();
   }
 
-  /// Medium feedback for important actions (e.g. completing a task).
+  /// Heavy feedback for important actions (e.g. completing a task).
   static void medium() {
-    HapticFeedback.mediumImpact();
+    HapticFeedback.heavyImpact();
+    HapticFeedback.vibrate();
   }
 
-  /// Heavy feedback for destructive actions (e.g. deleting a task).
+  /// Very heavy feedback for destructive actions (e.g. deleting a task).
   static void heavy() {
     HapticFeedback.heavyImpact();
+    HapticFeedback.warningNotification();
   }
 }

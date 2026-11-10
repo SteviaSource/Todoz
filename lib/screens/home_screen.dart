@@ -34,11 +34,101 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _debounce;
   int _tabIndex = 0;
 
+  // Multi-select state
+  bool _multiSelectMode = false;
+  final _selectedIds = <String>{};
+
   @override
   void dispose() {
     _searchCtrl.dispose();
     _debounce?.cancel();
     super.dispose();
+  }
+
+  void _enterMultiSelectMode(String todoId) {
+    setState(() {
+      _multiSelectMode = true;
+      _selectedIds.add(todoId);
+    });
+  }
+
+  void _toggleSelection(String todoId) {
+    setState(() {
+      if (_selectedIds.contains(todoId)) {
+        _selectedIds.remove(todoId);
+        if (_selectedIds.isEmpty) {
+          _multiSelectMode = false;
+        }
+      } else {
+        _selectedIds.add(todoId);
+      }
+    });
+  }
+
+  void _selectAll(List<Todo> todos) {
+    setState(() {
+      _multiSelectMode = true;
+      _selectedIds.clear();
+      for (final t in todos) {
+        _selectedIds.add(t.id);
+      }
+    });
+  }
+
+  void _deselectAll() {
+    setState(() {
+      _selectedIds.clear();
+      _multiSelectMode = false;
+    });
+  }
+
+  /// Complete all selected tasks
+  Future<void> _completeSelected(List<Todo> todos) async {
+    final selected = todos.where((t) => _selectedIds.contains(t.id)).toList();
+    for (final t in selected) {
+      if (!t.completed) {
+        await widget.repo.toggle(t);
+      }
+    }
+    _deselectAll();
+  }
+
+  /// Delete all selected tasks (with confirmation)
+  Future<void> _deleteSelected(List<Todo> todos) async {
+    final selected = todos.where((t) => _selectedIds.contains(t.id)).toList();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete tasks?'),
+        content: Text('${selected.length} task(s) will be removed from your vault.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red.shade400,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    for (final t in selected) {
+      await widget.repo.delete(t);
+    }
+
+    if (!mounted) return;
+    _deselectAll();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Deleted ${selected.length} task(s)'),
+      ),
+    );
   }
 
   void _onTabChanged(int index) {
@@ -99,69 +189,121 @@ class _HomeScreenState extends State<HomeScreen> {
     if (ok == true) {
       await widget.repo.delete(t);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? snackbarCtrl;
+      snackbarCtrl = ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Deleted “${t.title}”'),
           action: SnackBarAction(
             label: 'Undo',
-            onPressed: () => widget.repo.save(t),
+            onPressed: () async {
+              snackbarCtrl?.close();
+              if (!mounted) return;
+              // Show loading state while restoring
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 12),
+                      Text('Restoring task...'),
+                    ],
+                  ),
+                  duration: Duration(seconds: 5),
+                ),
+              );
+              await widget.repo.save(t);
+              await widget.repo.reload();
+            },
           ),
         ),
       );
+      // Auto-dismiss after 3 seconds so the Undo action is time-limited
+      Future.delayed(const Duration(seconds: 3), () {
+        snackbarCtrl?.close();
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 16,
-        title: const Text('TODOZ'),
-        actions: [
-          IconButton(
-            tooltip: 'Vault & storage',
-            onPressed: _showVaultDialog,
-            icon: const Icon(Icons.settings_outlined),
+    return PopScope(
+      canPop: !_multiSelectMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _multiSelectMode) {
+          _deselectAll();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 16,
+          title: const Text('TODOZ'),
+          actions: [
+            IconButton(
+              tooltip: 'Vault & storage',
+              onPressed: _showVaultDialog,
+              icon: const Icon(Icons.settings_outlined),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: SafeArea(
+          child: ListenableBuilder(
+            listenable: widget.repo,
+            builder: (context, _) {
+              final spaces = widget.repo.spaces;
+              // Clamp index if spaces changed (e.g. removal dropped count)
+              if (_tabIndex >= spaces.length) {
+                _tabIndex = spaces.length - 1;
+              }
+              final filtered = _filtered(spaces);
+              return _TabbedBody(
+                spaces: spaces,
+                tabIndex: _tabIndex,
+                onTabChanged: _onTabChanged,
+                searchCtrl: _searchCtrl,
+                onSearchChanged: _onSearchChanged,
+                query: _query,
+                repo: widget.repo,
+                onRetry: widget.repo.reload,
+                onSwitchVault: widget.onSwitchVault,
+                filtered: filtered,
+                onToggle: (todo) => widget.repo.toggle(todo),
+                onDelete: _confirmDelete,
+                onTap: _showTaskDetail,
+                onAdd: _openCreate,
+                multiSelectMode: _multiSelectMode,
+                selectedIds: _selectedIds,
+                onLongPress: _enterMultiSelectMode,
+                onToggleSelection: _toggleSelection,
+              );
+            },
           ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: widget.repo,
-          builder: (context, _) {
-            final spaces = widget.repo.spaces;
-            // Clamp index if spaces changed (e.g. removal dropped count)
-            if (_tabIndex >= spaces.length) {
-              _tabIndex = spaces.length - 1;
-            }
-            return _TabbedBody(
-              spaces: spaces,
-              tabIndex: _tabIndex,
-              onTabChanged: _onTabChanged,
-              searchCtrl: _searchCtrl,
-              onSearchChanged: _onSearchChanged,
-              query: _query,
-              repo: widget.repo,
-              onRetry: widget.repo.reload,
-              onSwitchVault: widget.onSwitchVault,
-              filtered: _filtered(spaces),
-              onToggle: (todo) => widget.repo.toggle(todo),
-              onDelete: _confirmDelete,
-              onTap: _showTaskDetail,
-              onAdd: _openCreate,
-            );
-          },
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openCreate,
-        elevation: 0,
-        icon: const Icon(Icons.add),
-        label: const Text(
-          'New task',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
+        bottomSheet: _multiSelectMode
+            ? _MultiSelectToolbar(
+                selectedCount: _selectedIds.length,
+                totalCount: widget.repo.todos.length,
+                onSelectAll: () => _selectAll(widget.repo.todos),
+                onDeselectAll: _deselectAll,
+                onCompleteSelected: () => _completeSelected(widget.repo.todos),
+                onDeleteSelected: () => _deleteSelected(widget.repo.todos),
+              )
+            : null,
+        floatingActionButton: _multiSelectMode
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: _openCreate,
+                elevation: 0,
+                icon: const Icon(Icons.add),
+                label: const Text(
+                  'New task',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
       ),
     );
   }
@@ -206,6 +348,10 @@ class _TabbedBody extends StatefulWidget {
     required this.onDelete,
     required this.onTap,
     required this.onAdd,
+    required this.multiSelectMode,
+    required this.selectedIds,
+    required this.onLongPress,
+    required this.onToggleSelection,
   });
 
   final List<String> spaces;
@@ -222,6 +368,11 @@ class _TabbedBody extends StatefulWidget {
   final ValueChanged<Todo> onDelete;
   final ValueChanged<Todo> onTap;
   final VoidCallback onAdd;
+  // Multi-select
+  final bool multiSelectMode;
+  final Set<String> selectedIds;
+  final ValueChanged<String> onLongPress;
+  final ValueChanged<String> onToggleSelection;
 
   @override
   State<_TabbedBody> createState() => _TabbedBodyState();
@@ -264,6 +415,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       child: Column(
@@ -282,7 +434,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
             decoration: InputDecoration(
               hintText: 'Try to find task....',
               prefixIcon: Icon(Icons.search,
-                  size: 20, color: Theme.of(context).colorScheme.outline),
+                  size: 20, color: scheme.outline),
               suffixIcon: widget.query.isEmpty
                   ? null
                   : IconButton(
@@ -298,14 +450,16 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
           Expanded(
             child: GestureDetector(
               onHorizontalDragEnd: (details) {
-                if (details.velocity.pixelsPerSecond.dx > 300) {
-                  // Swipe right → previous tab
-                  final newIndex = (_tabs.index - 1).clamp(0, widget.spaces.length - 1);
-                  _tabs.animateTo(newIndex);
-                } else if (details.velocity.pixelsPerSecond.dx < -300) {
-                  // Swipe left → next tab
-                  final newIndex = (_tabs.index + 1).clamp(0, widget.spaces.length - 1);
-                  _tabs.animateTo(newIndex);
+                if (!widget.multiSelectMode) {
+                  if (details.velocity.pixelsPerSecond.dx > 300) {
+                    // Swipe right → previous tab
+                    final newIndex = (_tabs.index - 1).clamp(0, widget.spaces.length - 1);
+                    _tabs.animateTo(newIndex);
+                  } else if (details.velocity.pixelsPerSecond.dx < -300) {
+                    // Swipe left → next tab
+                    final newIndex = (_tabs.index + 1).clamp(0, widget.spaces.length - 1);
+                    _tabs.animateTo(newIndex);
+                  }
                 }
               },
               child: _buildList(),
@@ -353,6 +507,10 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
               onDelete: () => widget.onDelete(item),
               onTap: () => widget.onTap(item),
               backend: widget.repo.backend,
+              multiSelectMode: widget.multiSelectMode,
+              isSelected: widget.selectedIds.contains(item.id),
+              onLongPress: () => widget.onLongPress(item.id),
+              onToggleSelection: () => widget.onToggleSelection(item.id),
             ),
           );
         },
@@ -879,6 +1037,94 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
           child: const Text('Done'),
         ),
       ],
+    );
+  }
+}
+
+/// Bottom toolbar shown during multi-select mode with batch action buttons.
+class _MultiSelectToolbar extends StatelessWidget {
+  const _MultiSelectToolbar({
+    required this.selectedCount,
+    required this.totalCount,
+    required this.onSelectAll,
+    required this.onDeselectAll,
+    required this.onCompleteSelected,
+    required this.onDeleteSelected,
+  });
+
+  final int selectedCount;
+  final int totalCount;
+  final VoidCallback onSelectAll;
+  final VoidCallback onDeselectAll;
+  final VoidCallback onCompleteSelected;
+  final VoidCallback onDeleteSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            // Selection count
+            Text(
+              '$selectedCount/$totalCount',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(width: 8),
+            // Select all / Deselect all
+            if (selectedCount < totalCount)
+              TextButton(
+                onPressed: onSelectAll,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  'All',
+                  style: TextStyle(color: scheme.primary, fontSize: 13),
+                ),
+              )
+            else if (selectedCount > 0)
+              TextButton(
+                onPressed: onDeselectAll,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  'None',
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                ),
+              ),
+            const Spacer(),
+            // Complete selected
+            IconButton(
+              icon: Icon(Icons.check_circle_outline, color: scheme.primary),
+              tooltip: 'Complete selected',
+              onPressed: selectedCount > 0 ? onCompleteSelected : null,
+            ),
+            // Delete selected
+            IconButton(
+              icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
+              tooltip: 'Delete selected',
+              onPressed: selectedCount > 0 ? onDeleteSelected : null,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -107,8 +107,47 @@ class _TaskDetailFullscreenDialogState
       ),
     );
     if (confirmed != true) return;
-    await widget.repo.delete(widget.todo);
-    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    final t = widget.todo;
+    // Capture ScaffoldMessenger before async gap — it's a stable instance, not a BuildContext
+    // ignore: use_build_context_synchronously
+    final homeMessenger = ScaffoldMessenger.of(Navigator.of(context, rootNavigator: true).context);
+    await widget.repo.delete(t);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    if (!mounted) return;
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? snackbarCtrl;
+    snackbarCtrl = homeMessenger.showSnackBar(
+      SnackBar(
+        content: Text('Deleted "${t.title}"'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            snackbarCtrl?.close();
+            homeMessenger.showSnackBar(
+              const SnackBar(
+                content: Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 12),
+                    Text('Restoring task...'),
+                  ],
+                ),
+                duration: Duration(seconds: 5),
+              ),
+            );
+            await widget.repo.save(t);
+            await widget.repo.reload();
+          },
+        ),
+      ),
+    );
+    Future.delayed(const Duration(seconds: 3), () {
+      snackbarCtrl?.close();
+    });
   }
 
   Future<void> _edit() async {
@@ -412,8 +451,47 @@ class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
       ),
     );
     if (confirmed != true) return;
-    await widget.repo.delete(widget.todo);
-    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    final t = widget.todo;
+    // Capture ScaffoldMessenger before async gap — it's a stable instance, not a BuildContext
+    // ignore: use_build_context_synchronously
+    final homeMessenger = ScaffoldMessenger.of(Navigator.of(context, rootNavigator: true).context);
+    await widget.repo.delete(t);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    if (!mounted) return;
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? snackbarCtrl;
+    snackbarCtrl = homeMessenger.showSnackBar(
+      SnackBar(
+        content: Text('Deleted "${t.title}"'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            snackbarCtrl?.close();
+            homeMessenger.showSnackBar(
+              const SnackBar(
+                content: Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 12),
+                    Text('Restoring task...'),
+                  ],
+                ),
+                duration: Duration(seconds: 5),
+              ),
+            );
+            await widget.repo.save(t);
+            await widget.repo.reload();
+          },
+        ),
+      ),
+    );
+    Future.delayed(const Duration(seconds: 3), () {
+      snackbarCtrl?.close();
+    });
   }
 
   Future<void> _edit() async {

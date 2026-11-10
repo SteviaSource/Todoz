@@ -27,12 +27,18 @@ Get the latest build for your platform:
 - 🏷️ **Manageable categories** — add or remove categories (spaces); removing a category with assigned tasks is blocked.
 - 📖 **Markdown notes** — task descriptions support syntax-highlighted code blocks with copy and fullscreen viewing.
 - ✏️ **Fullscreen notes editor** — display and edit modes with formatting toolbar (bold, italic, code, lists) and undo support.
-- 📎 **File attachments** — attach files to tasks; they display as clickable cards with file-type icons and open in the system's default app.
+- 📎 **File attachments** — attach files to tasks with inline image previews, fullscreen image viewer (pinch-to-zoom), delete, and open-in-app.
+- 🔗 **Link previews** — URLs in notes display as clickable cards with favicons above the Notes section.
 - 📱 **Fullscreen task preview** — swipe up on any task detail to expand to full-width view.
-- 🔁 **Live sync** — file watching + polling pick up edits made in Obsidian or via git.
-- 📱 **GrapheneOS-friendly** — uses Android Storage Access Framework (SAF); no "All files access" required.
+- 👀 **Attachment badges** — task cards show Link, PDF, and Image badges next to priority.
+- 🔄 **Swipe gestures** — swipe left/right on tasks to delete/complete (20% threshold), swipe to switch category tabs.
+- 🎵 **Haptic feedback** — strong vibration on task completion and deletion, triggered at swipe threshold.
+- ↩️ **Undo delete** — 3-second toast with loading state while restoring from disk.
+- ☑️ **Multi-select** — long-press any task to enter selection mode; batch complete or delete from the toolbar.
 - 🎨 **Dynamic color (Material You)** — UI adapts to your phone's wallpaper color; override with a preset swatch in Settings.
 - 🌙 **Night mode** — dark theme only, fully integrated with Material 3 dynamic color.
+- 📱 **GrapheneOS-friendly** — uses Android Storage Access Framework (SAF); no "All files access" required.
+- 🔁 **Live sync** — file watching + polling pick up edits made in Obsidian or via git.
 
 ---
 
@@ -87,12 +93,18 @@ flutter run            # desktop or device
 | Model | `lib/models/todo.dart` | `Todo` ↔ Markdown/YAML frontmatter |
 | Backend | `lib/services/vault_backend.dart` | `LocalVaultBackend` / `SafVaultBackend` |
 | Repository | `lib/services/vault_repository.dart` | State, CRUD, sync loop, & space management |
+| Haptic feedback | `lib/services/app_feedback.dart` | Vibration triggers for completion and deletion |
 | Color prefs | `lib/services/color_preferences.dart` | Persist user's theme seed color choice |
 | Theme | `lib/theme/app_theme.dart` | Material 3 dark theme with dynamic color support |
+| Home screen | `lib/screens/home_screen.dart` | Task list, search, multi-select, tabs, swipe-to-switch categories |
+| Task edit | `lib/dialogs/create_task_sheet.dart` | Fullscreen page: dropdowns, markdown preview, attachments |
 | Notes editor | `lib/dialogs/notes_editor_dialog.dart` | Fullscreen editor with formatting toolbar & undo |
+| Task card | `lib/widgets/task_card.dart` | Swipe-to-complete/delete, haptic feedback, multi-select, attachment badges |
+| Task badges | `lib/widgets/task_badges.dart` | Priority, due date, and attachment type (Link/PDF/Image) badges |
 | Task detail | `lib/widgets/task_detail_sheet.dart` | Bottom sheet + fullscreen dialog (swipe-up) |
 | Markdown | `lib/widgets/markdown_body.dart` | Code block highlighting, copy, & fullscreen |
-| Attachments | `lib/widgets/attachment_widget.dart` | File-type icons, size display, & open in app |
+| Link preview | `lib/widgets/link_preview.dart` | URL extraction, clickable cards with favicons |
+| Attachments | `lib/widgets/attachment_widget.dart` | Image thumbnails, fullscreen viewer, delete, open in app |
 | Android | `VaultFilesPlugin.kt` | SAF file ops over method channel |
 
 ---

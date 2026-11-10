@@ -115,11 +115,15 @@ class VaultFilesPlugin : FlutterPlugin {
         val ctx = appContext
             ?: run { result.error("no_context", "plugin not attached", null); return }
 
-        // openVault needs the activity and must stay on the UI thread;
+        // openVault and openFile need the activity and must stay on the UI thread;
         // everything else is file IO and goes to the background executor so
         // binder IPC never blocks the platform thread (input, rendering).
         if (call.method == "openVault") {
             handleOpenVault(ctx, result)
+            return
+        }
+        if (call.method == "openFile") {
+            handleOpenFile(ctx, call, result)
             return
         }
 
@@ -180,15 +184,6 @@ class VaultFilesPlugin : FlutterPlugin {
                             arg(call, "fileName"),
                         ))
                     }
-                    "openFile" -> {
-                        openFile(
-                            ctx,
-                            arg(call, "uri"),
-                            arg(call, "id"),
-                            arg(call, "fileName"),
-                        )
-                        result.success(true)
-                    }
                     "deleteAttachment" -> {
                         deleteAttachment(
                             ctx,
@@ -203,6 +198,18 @@ class VaultFilesPlugin : FlutterPlugin {
             } catch (e: Exception) {
                 result.error("io_error", e.message ?: "io error", null)
             }
+        }
+    }
+
+    /** Open an attachment on the UI thread so startActivity works reliably. */
+    private fun handleOpenFile(ctx: Context, call: MethodCall, result: MethodChannel.Result) {
+        val act = activity
+            ?: run { result.error("no_activity", "no activity bound", null); return }
+        try {
+            openFile(act, call.argument("uri")!!, call.argument("id")!!, call.argument("fileName")!!)
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("open_failed", e.message ?: "open failed", null)
         }
     }
 
@@ -470,6 +477,7 @@ class VaultFilesPlugin : FlutterPlugin {
 
     /**
      * Open an attachment file with the default system app.
+     * Called from the UI thread via handleOpenFile, so ctx is always the Activity.
      */
     private fun openFile(ctx: Context, uriString: String, todoId: String, fileName: String) {
         val dir = resolveDir(
@@ -484,12 +492,7 @@ class VaultFilesPlugin : FlutterPlugin {
             setDataAndType(file.uri, mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        // Use a try-catch because there might be no app to handle the MIME type
-        try {
-            ctx.startActivity(intent)
-        } catch (e: Exception) {
-            // Silently ignore — no app found for this file type
-        }
+        ctx.startActivity(intent)
     }
 
     /**
