@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -20,9 +21,53 @@ Future<void> showTaskDetailFullscreen(
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
-    fullscreenDialog: true,
-    builder: (ctx) => _TaskDetailFullscreenDialog(repo: repo, todo: todo),
+    useRootNavigator: true,
+    builder: (ctx) => _TaskDetailFullscreenWrapper(
+      child: _TaskDetailFullscreenDialog(repo: repo, todo: todo),
+    ),
   );
+}
+
+/// Rounds the top corners and adds swipe-down-to-close.
+class _TaskDetailFullscreenWrapper extends StatefulWidget {
+  const _TaskDetailFullscreenWrapper({required this.child});
+  final Widget child;
+
+  @override
+  State<_TaskDetailFullscreenWrapper> createState() => _TaskDetailFullscreenWrapperState();
+}
+
+class _TaskDetailFullscreenWrapperState extends State<_TaskDetailFullscreenWrapper> {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        top: true,
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Container(
+            alignment: Alignment.bottomCenter,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TaskDetailFullscreenDialog extends StatefulWidget {
@@ -49,11 +94,19 @@ class _TaskDetailFullscreenDialogState
     return 'Due: $label · $time';
   }
 
-  Future<void> _toggle() async {
-    await widget.repo.toggle(widget.todo);
-  }
-
   Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete task'),
+        content: Text('Delete "${widget.todo.title}"? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Delete', style: TextStyle(color: Colors.redAccent))),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     await widget.repo.delete(widget.todo);
     if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
@@ -78,6 +131,47 @@ class _TaskDetailFullscreenDialogState
     );
   }
 
+  Future<void> _attachFile() async {
+    final todo = widget.todo;
+    final repo = widget.repo;
+
+    try {
+      final files = await FilePicker.pickFiles();
+      if (files.isEmpty) return;
+
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final fileName = file.name;
+        await repo.backend.writeAttachment(
+          id: todo.id,
+          fileName: fileName,
+          bytes: bytes,
+        );
+      }
+
+      if (mounted) {
+        await repo.reload();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${files.length} file${files.length > 1 ? 's' : ''} attached'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to attach file: $e'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final todo = widget.todo;
@@ -88,125 +182,126 @@ class _TaskDetailFullscreenDialogState
             todo.due!.isAtSameMomentAs(DateTime(now.year, now.month, now.day)));
 
     final scheme = Theme.of(context).colorScheme;
-    return Dialog(
-      backgroundColor: scheme.surface,
-      insetPadding: const EdgeInsets.all(0),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header bar with close button
-            Row(
-              children: [
-                Text(
-                  'Task Details',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.outline,
-                  ),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, size: 20),
-                  label: const Text('Close'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            Divider(height: 1, color: scheme.outlineVariant),
-            const SizedBox(height: 12),
-            // Title
-            Text(
-              todo.title,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: todo.completed ? scheme.outline : scheme.onSurface,
-                decoration:
-                    todo.completed ? TextDecoration.lineThrough : null,
+    final viewInsets = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 16 + viewInsets),
+      child: Column(
+        mainAxisSize: MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.center,
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: scheme.outlineVariant,
+                borderRadius: BorderRadius.circular(3),
               ),
             ),
-            const SizedBox(height: 10),
-            // Badges
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                TaskPriorityBadge(priority: todo.priority),
-                if (todo.category.isNotEmpty) TaskInfoChip(label: todo.category),
-                if (todo.due != null) TaskDueChip(todo: todo, now: now, hot: hot),
-              ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Task Details',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(height: 16),
-            // Due date detail
-            if (todo.due != null) ...[
-              Row(
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.schedule, size: 18, color: scheme.secondary),
-                  const SizedBox(width: 8),
+                  // Title
                   Text(
-                    _dueText,
-                    style: TextStyle(fontSize: 14, color: scheme.onSurface),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
-            // Links extracted from notes
-            LinkPreviews(text: todo.body),
-            if (todo.body.trim().isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Notes',
+                    todo.title,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 22,
                       fontWeight: FontWeight.w700,
-                      color: scheme.onSurfaceVariant,
+                      color: todo.completed ? scheme.outline : scheme.onSurface,
+                      decoration:
+                          todo.completed ? TextDecoration.lineThrough : null,
                     ),
                   ),
-                  IconButton(
-                    onPressed: _notes,
-                    icon: Icon(Icons.edit, size: 18, color: scheme.onSurfaceVariant),
-                    tooltip: 'Edit notes',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
+                  const SizedBox(height: 10),
+                  // Badges
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      TaskPriorityBadge(priority: todo.priority),
+                      if (todo.category.isNotEmpty) TaskInfoChip(label: todo.category),
+                      if (todo.due != null) TaskDueChip(todo: todo, now: now, hot: hot),
+                    ],
                   ),
+                  const SizedBox(height: 16),
+                  // Due date detail
+                  if (todo.due != null) ...[
+                    Row(
+                      children: [
+                        Icon(Icons.schedule, size: 18, color: scheme.secondary),
+                        const SizedBox(width: 8),
+                        Text(
+                          _dueText,
+                          style: TextStyle(fontSize: 14, color: scheme.onSurface),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  // Links extracted from notes
+                  LinkPreviews(text: todo.body),
+                  if (todo.body.trim().isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Notes',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _notes,
+                          icon: Icon(Icons.edit, size: 18, color: scheme.onSurfaceVariant),
+                          tooltip: 'Edit notes',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    MarkdownBody(text: todo.body),
+                    const SizedBox(height: 16),
+                  ],
+                  // Attachments
+                  AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
                 ],
               ),
-              const SizedBox(height: 6),
-              MarkdownBody(text: todo.body),
-              const SizedBox(height: 16),
-            ],
-            // Attachments
-            AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
-            const SizedBox(height: 8),
-            Row(
+            ),
+          ),
+          // Fixed action bar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                IconButton(
+                  onPressed: _attachFile,
+                  icon: Icon(Icons.attach_file, size: 22, color: scheme.onSurfaceVariant),
+                  tooltip: 'Attach file',
+                ),
                 IconButton(
                   onPressed: _edit,
                   icon: Icon(Icons.edit_outlined, size: 22, color: scheme.onSurfaceVariant),
                   tooltip: 'Edit task',
-                ),
-                IconButton(
-                  onPressed: _toggle,
-                  icon: Icon(
-                    todo.completed
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                    size: 26,
-                    color: scheme.primary,
-                  ),
-                  tooltip: todo.completed ? 'Mark as not done' : 'Mark as done',
                 ),
                 IconButton(
                   onPressed: _delete,
@@ -215,8 +310,8 @@ class _TaskDetailFullscreenDialogState
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -229,28 +324,69 @@ Future<void> showTaskDetailSheet(
   VaultRepository repo,
   Todo todo,
 ) {
-  return showModalBottomSheet<void>(
+  return showDialog<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    barrierDismissible: true,
+    useRootNavigator: true,
+    builder: (ctx) => _TaskDetailSheetWrapper(
+      child: TaskDetailSheetAsPage(repo: repo, todo: todo),
     ),
-    builder: (sheetCtx) => TaskDetailSheet(repo: repo, todo: todo),
   );
 }
 
-class TaskDetailSheet extends StatefulWidget {
-  const TaskDetailSheet({super.key, required this.repo, required this.todo});
+/// Rounds the top corners and adds swipe-down-to-close.
+class _TaskDetailSheetWrapper extends StatefulWidget {
+  const _TaskDetailSheetWrapper({required this.child});
+  final Widget child;
+
+  @override
+  State<_TaskDetailSheetWrapper> createState() => _TaskDetailSheetWrapperState();
+}
+
+class _TaskDetailSheetWrapperState extends State<_TaskDetailSheetWrapper> {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        top: true,
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Container(
+            alignment: Alignment.bottomCenter,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TaskDetailSheetAsPage extends StatefulWidget {
+  const TaskDetailSheetAsPage({super.key, required this.repo, required this.todo});
 
   final VaultRepository repo;
   final Todo todo;
 
   @override
-  State<TaskDetailSheet> createState() => _TaskDetailSheetState();
+  State<TaskDetailSheetAsPage> createState() => _TaskDetailSheetAsPageState();
 }
 
-class _TaskDetailSheetState extends State<TaskDetailSheet> {
+class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
   String get _dueText {
     final todo = widget.todo;
     final d = todo.due;
@@ -263,13 +399,21 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
     return 'Due: $label · $time';
   }
 
-  Future<void> _toggle() async {
-    await widget.repo.toggle(widget.todo);
-  }
-
   Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete task'),
+        content: Text('Delete "${widget.todo.title}"? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Delete', style: TextStyle(color: Colors.redAccent))),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     await widget.repo.delete(widget.todo);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
   Future<void> _edit() async {
@@ -293,11 +437,51 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
   }
 
   void _onDragEnd(DragEndDetails details) {
-    // If the user swiped up fast enough, expand to fullscreen
     if (details.velocity.pixelsPerSecond.dy < -300) {
       if (!mounted) return;
       Navigator.of(context).pop();
       showTaskDetailFullscreen(context, widget.repo, widget.todo);
+    }
+  }
+
+  Future<void> _attachFile() async {
+    final todo = widget.todo;
+    final repo = widget.repo;
+
+    try {
+      final files = await FilePicker.pickFiles();
+      if (files.isEmpty) return;
+
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final fileName = file.name;
+        await repo.backend.writeAttachment(
+          id: todo.id,
+          fileName: fileName,
+          bytes: bytes,
+        );
+      }
+
+      if (mounted) {
+        await repo.reload();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${files.length} file${files.length > 1 ? 's' : ''} attached'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to attach file: $e'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
     }
   }
 
@@ -311,110 +495,126 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
         (todo.due!.isBefore(DateTime(now.year, now.month, now.day)) ||
             todo.due!.isAtSameMomentAs(DateTime(now.year, now.month, now.day)));
 
+    final viewInsets = MediaQuery.of(context).viewInsets.bottom;
     return GestureDetector(
       onVerticalDragEnd: _onDragEnd,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-            20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: scheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 16 + viewInsets),
+        child: Column(
+          mainAxisSize: MainAxisSize.max,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.center,
+              child: Container(
+                width: 40,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                todo.title,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: todo.completed ? scheme.outline : scheme.onSurface,
-                  decoration:
-                      todo.completed ? TextDecoration.lineThrough : null,
-                ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Task Details',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  TaskPriorityBadge(priority: todo.priority),
-                  if (todo.category.isNotEmpty) TaskInfoChip(label: todo.category),
-                  if (todo.due != null) TaskDueChip(todo: todo, now: now, hot: hot),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (todo.due != null) ...[
-                Row(
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.schedule, size: 18, color: scheme.secondary),
-                    const SizedBox(width: 8),
+                    // Title
                     Text(
-                      _dueText,
-                      style: TextStyle(fontSize: 14, color: scheme.onSurface),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-              ],
-              // Links extracted from notes
-              LinkPreviews(text: todo.body),
-              if (todo.body.trim().isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Notes',
+                      todo.title,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 22,
                         fontWeight: FontWeight.w700,
-                        color: scheme.onSurfaceVariant,
+                        color: todo.completed ? scheme.outline : scheme.onSurface,
+                        decoration:
+                            todo.completed ? TextDecoration.lineThrough : null,
                       ),
                     ),
-                    IconButton(
-                      onPressed: _notes,
-                      icon: Icon(Icons.edit, size: 18, color: scheme.onSurfaceVariant),
-                      tooltip: 'Edit notes',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        TaskPriorityBadge(priority: todo.priority),
+                        if (todo.category.isNotEmpty) TaskInfoChip(label: todo.category),
+                        if (todo.due != null) TaskDueChip(todo: todo, now: now, hot: hot),
+                      ],
                     ),
+                    const SizedBox(height: 16),
+                    if (todo.due != null) ...[
+                      Row(
+                        children: [
+                          Icon(Icons.schedule, size: 18, color: scheme.secondary),
+                          const SizedBox(width: 8),
+                          Text(
+                            _dueText,
+                            style: TextStyle(fontSize: 14, color: scheme.onSurface),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    // Links extracted from notes
+                    LinkPreviews(text: todo.body),
+                    if (todo.body.trim().isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Notes',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: _notes,
+                            icon: Icon(Icons.edit, size: 18, color: scheme.onSurfaceVariant),
+                            tooltip: 'Edit notes',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      MarkdownBody(text: todo.body),
+                      const SizedBox(height: 16),
+                    ],
+                    // Attachments
+                    AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
                   ],
                 ),
-                const SizedBox(height: 6),
-                MarkdownBody(text: todo.body),
-                const SizedBox(height: 16),
-              ],
-              // Attachments
-              AttachmentsList(todoId: todo.id, backend: widget.repo.backend),
-              const SizedBox(height: 8),
-              Row(
+              ),
+            ),
+            // Fixed action bar
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  IconButton(
+                    onPressed: _attachFile,
+                    icon: Icon(Icons.attach_file, size: 22, color: scheme.onSurfaceVariant),
+                    tooltip: 'Attach file',
+                  ),
                   IconButton(
                     onPressed: _edit,
                     icon: Icon(Icons.edit_outlined, size: 22, color: scheme.onSurfaceVariant),
                     tooltip: 'Edit task',
-                  ),
-                  IconButton(
-                    onPressed: _toggle,
-                    icon: Icon(
-                      todo.completed
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 26,
-                      color: scheme.primary,
-                    ),
-                    tooltip: todo.completed ? 'Mark as not done' : 'Mark as done',
                   ),
                   IconButton(
                     onPressed: _delete,
@@ -423,8 +623,8 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

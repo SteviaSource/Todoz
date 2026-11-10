@@ -19,12 +19,14 @@ Future<String?> showNotesEditor(
   return showDialog<String?>(
     context: context,
     barrierDismissible: true,
-    fullscreenDialog: true,
-    builder: (ctx) => _NotesEditorDialog(
-      initialText: initialText ?? '',
-      onSave: onSave,
-      todo: todo,
-      repo: repo,
+    useRootNavigator: true,
+    builder: (ctx) => _NotesEditorWrapper(
+      child: _NotesEditorDialog(
+        initialText: initialText ?? '',
+        onSave: onSave,
+        todo: todo,
+        repo: repo,
+      ),
     ),
   );
 }
@@ -233,32 +235,34 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
         ),
         Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              autofocus: true,
-              maxLines: null,
-              textInputAction: TextInputAction.newline,
-              style: TextStyle(
-                fontSize: 16,
-                height: 1.6,
-                color: scheme.onSurface,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
-                hintStyle: TextStyle(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+              child: TextField(
+                controller: _controller,
+                focusNode: _focusNode,
+                autofocus: true,
+                maxLines: null,
+                textInputAction: TextInputAction.newline,
+                style: TextStyle(
                   fontSize: 16,
                   height: 1.6,
-                  color: scheme.outline,
+                  color: scheme.onSurface,
                 ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
+                decoration: const InputDecoration(
+                  hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
+                  hintStyle: TextStyle(
+                    fontSize: 16,
+                    height: 1.6,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onChanged: (_) => _pushUndo(),
+                onSubmitted: (_) => _save(),
               ),
-              onChanged: (_) => _pushUndo(),
-              onSubmitted: (_) => _save(),
             ),
           ),
         ),
@@ -357,46 +361,113 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      appBar: AppBar(
-        backgroundColor: scheme.surface,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.close, color: scheme.onSurface),
-          onPressed: _cancel,
-          tooltip: 'Cancel',
-        ),
-        title: Text(
-          'Notes',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: scheme.onSurface,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.max,
+        children: [
+          // Drag handle
+          Align(
+            alignment: Alignment.center,
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: scheme.outlineVariant,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
           ),
-        ),
-        actions: [
-          if (_isEditing && _canUndo)
-            IconButton(
-              icon: Icon(Icons.undo, color: scheme.onSurfaceVariant),
-              onPressed: _undo,
-              tooltip: 'Undo',
+          const SizedBox(height: 8),
+          // Header bar
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Text(
+                  'Notes',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: Icon(Icons.close, color: scheme.onSurface),
+                  onPressed: _cancel,
+                  tooltip: 'Cancel',
+                ),
+                if (_isEditing && _canUndo)
+                  IconButton(
+                    icon: Icon(Icons.undo, color: scheme.onSurfaceVariant),
+                    onPressed: _undo,
+                    tooltip: 'Undo',
+                  ),
+                if (_isEditing)
+                  IconButton(
+                    icon: Icon(Icons.check, color: scheme.primary),
+                    onPressed: _save,
+                    tooltip: 'Save',
+                  )
+                else
+                  IconButton(
+                    icon: Icon(Icons.edit, color: scheme.primary),
+                    onPressed: _toggleEdit,
+                    tooltip: 'Edit',
+                  ),
+              ],
             ),
-          if (_isEditing)
-            IconButton(
-              icon: Icon(Icons.check, color: scheme.primary),
-              onPressed: _save,
-              tooltip: 'Save',
-            )
-          else
-            IconButton(
-              icon: Icon(Icons.edit, color: scheme.primary),
-              onPressed: _toggleEdit,
-              tooltip: 'Edit',
-            ),
+          ),
+          Divider(height: 1, color: scheme.outlineVariant),
+          // Content
+          Expanded(
+            child: _isEditing ? _buildEditMode(context) : _buildDisplayMode(context),
+          ),
         ],
       ),
-      body: _isEditing ? _buildEditMode(context) : _buildDisplayMode(context),
+    );
+  }
+}
+
+/// Rounds the top corners and adds swipe-down-to-close.
+class _NotesEditorWrapper extends StatefulWidget {
+  const _NotesEditorWrapper({required this.child});
+  final Widget child;
+
+  @override
+  State<_NotesEditorWrapper> createState() => _NotesEditorWrapperState();
+}
+
+class _NotesEditorWrapperState extends State<_NotesEditorWrapper> {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        top: true,
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Container(
+            alignment: Alignment.bottomCenter,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

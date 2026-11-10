@@ -152,9 +152,13 @@ class CodeBlockWidget extends StatelessWidget {
   }
 
   void _expand(BuildContext context) {
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => _CodeBlockFullscreenDialog(code: code, language: language),
+      barrierDismissible: true,
+      useRootNavigator: true,
+      builder: (ctx) => _CodeBlockFullscreenWrapper(
+        child: _CodeBlockFullscreenDialog(code: code, language: language),
+      ),
     );
   }
 
@@ -219,6 +223,48 @@ class CodeBlockWidget extends StatelessWidget {
   }
 }
 
+/// Rounds the top corners and adds swipe-down-to-close.
+class _CodeBlockFullscreenWrapper extends StatefulWidget {
+  const _CodeBlockFullscreenWrapper({required this.child});
+  final Widget child;
+
+  @override
+  State<_CodeBlockFullscreenWrapper> createState() => _CodeBlockFullscreenWrapperState();
+}
+
+class _CodeBlockFullscreenWrapperState extends State<_CodeBlockFullscreenWrapper> {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        top: true,
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Container(
+            alignment: Alignment.bottomCenter,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Fullscreen dialog for viewing and copying code blocks.
 class _CodeBlockFullscreenDialog extends StatelessWidget {
   const _CodeBlockFullscreenDialog({required this.code, required this.language});
@@ -239,64 +285,64 @@ class _CodeBlockFullscreenDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Dialog(
-      backgroundColor: scheme.surfaceContainerHighest,
-      child: Stack(
+    final viewInsets = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + viewInsets),
+      child: Column(
+        mainAxisSize: MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            children: [
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Row(
-                  children: [
-                    if (language.isNotEmpty)
-                      Text(
-                        language,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: scheme.outline,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: () => _copy(context),
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('Copy'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: scheme.secondary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton.icon(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close, size: 18),
-                      label: const Text('Close'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+          Align(
+            alignment: Alignment.center,
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: scheme.outlineVariant,
+                borderRadius: BorderRadius.circular(3),
               ),
-              Divider(height: 1, color: scheme.outlineVariant),
-              // Scrollable code content
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(12),
-                  child: SelectableText(
-                    code,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontFamily: 'monospace',
-                      height: 1.5,
-                      color: scheme.onSurface,
-                    ),
-                  ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                onPressed: () => _copy(context),
+                icon: const Icon(Icons.copy, size: 18),
+                label: const Text('Copy'),
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.secondary,
                 ),
               ),
             ],
+          ),
+          if (language.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              language,
+              style: TextStyle(
+                fontSize: 14,
+                color: scheme.outline,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Divider(height: 1, color: scheme.outlineVariant),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: SelectableText(
+                code,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontFamily: 'monospace',
+                  height: 1.5,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
           ),
         ],
       ),

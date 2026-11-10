@@ -184,13 +184,17 @@ class _AttachmentCardState extends State<AttachmentCard> {
 
   void _showImagePreview() {
     if (_imageBytes == null) return;
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => _ImagePreviewDialog(
-        imageBytes: _imageBytes!,
-        fileName: widget.fileName,
-        backend: widget.backend,
-        todoId: widget.todoId,
+      barrierDismissible: true,
+      useRootNavigator: true,
+      builder: (ctx) => _ImagePreviewWrapper(
+        child: _ImagePreviewDialog(
+          imageBytes: _imageBytes!,
+          fileName: widget.fileName,
+          backend: widget.backend,
+          todoId: widget.todoId,
+        ),
       ),
     );
   }
@@ -406,6 +410,48 @@ class _AttachmentCardState extends State<AttachmentCard> {
   }
 }
 
+/// Rounds the top corners and adds swipe-down-to-close.
+class _ImagePreviewWrapper extends StatefulWidget {
+  const _ImagePreviewWrapper({required this.child});
+  final Widget child;
+
+  @override
+  State<_ImagePreviewWrapper> createState() => _ImagePreviewWrapperState();
+}
+
+class _ImagePreviewWrapperState extends State<_ImagePreviewWrapper> {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        top: true,
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Container(
+            alignment: Alignment.bottomCenter,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Fullscreen image preview dialog.
 class _ImagePreviewDialog extends StatelessWidget {
   const _ImagePreviewDialog({
@@ -431,40 +477,63 @@ class _ImagePreviewDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(0),
-      child: GestureDetector(
-        onTap: () => Navigator.of(context).pop(),
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: Text(
-              fileName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.open_in_new),
-                tooltip: 'Open in app',
-                onPressed: () => _openInApp(context),
-              ),
-            ],
-          ),
-          body: Center(
-            child: InteractiveViewer(
-              child: Image.memory(
-                imageBytes,
-                fit: BoxFit.contain,
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.max,
+        children: [
+          // Drag handle
+          Align(
+            alignment: Alignment.center,
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: scheme.outlineVariant,
+                borderRadius: BorderRadius.circular(3),
               ),
             ),
           ),
-        ),
+          const SizedBox(height: 8),
+          // Header bar
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Text(
+                  fileName,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.open_in_new, size: 22),
+                  tooltip: 'Open in app',
+                  onPressed: () => _openInApp(context),
+                  color: scheme.secondary,
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: scheme.outlineVariant),
+          // Image content
+          Expanded(
+            child: Center(
+              child: InteractiveViewer(
+                child: Image.memory(
+                  imageBytes,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
