@@ -5,6 +5,7 @@ import 'package:todoz/services/vault_repository.dart';
 
 import '../dialogs/create_task_sheet.dart';
 import '../models/todo.dart';
+import '../services/app_feedback.dart';
 import '../theme/app_theme.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_detail_sheet.dart';
@@ -47,7 +48,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  void _onTabChanged() => setState(() {});
+  void _onTabChanged() {
+    if (_tabs.indexIsChanging) {
+      AppFeedback.selection();
+    }
+    setState(() {});
+  }
 
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
@@ -241,6 +247,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   void _openCreate() {
+    AppFeedback.light();
     showCreateTaskSheet(context, widget.repo);
   }
 

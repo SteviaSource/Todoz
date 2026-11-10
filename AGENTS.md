@@ -56,6 +56,7 @@ Whenever you edit or modify any `.dart` file under `lib/` in this project:
 lib/
   main.dart                        # TodozApp + VaultGate (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
+  services/app_feedback.dart       # AppFeedback: explicit haptic/tactile vibration triggers
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef
   services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop
   screens/vault_selection_screen.dart

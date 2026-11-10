@@ -81,4 +81,22 @@ void main() {
 
     expect(find.text('NONE'), findsOneWidget);
   });
+
+  testWidgets('Swiping task card left-to-right toggles it', (tester) async {
+    var toggled = false;
+    final todo = buildTodo();
+
+    await tester.pumpWidget(wrap(TaskCard(
+      todo: todo,
+      onToggle: () => toggled = true,
+      onDelete: () {},
+      onTap: () {},
+    )));
+
+    // Drag left to right
+    await tester.drag(find.byType(Dismissible), const Offset(400, 0));
+    await tester.pumpAndSettle();
+
+    expect(toggled, isTrue);
+  });
 }

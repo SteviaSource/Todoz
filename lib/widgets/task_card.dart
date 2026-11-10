@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/todo.dart';
+import '../services/app_feedback.dart';
 import '../theme/app_theme.dart';
 import 'task_badges.dart';
 
@@ -28,9 +29,36 @@ class TaskCard extends StatelessWidget {
 
     return Dismissible(
       key: ValueKey('todo-${todo.id}'),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onDelete(),
+      direction: DismissDirection.horizontal,
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          AppFeedback.medium();
+          onToggle();
+          return false; // Don't remove from tree, just toggle completed
+        } else {
+          return true; // Let onDelete handle confirmation / removal
+        }
+      },
+      onDismissed: (direction) {
+        if (direction == DismissDirection.endToStart) {
+          onDelete();
+        }
+      },
       background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 20),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Icon(
+          todo.completed ? Icons.radio_button_unchecked : Icons.check_circle,
+          color: Colors.white,
+          size: 24,
+        ),
+      ),
+      secondaryBackground: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         margin: const EdgeInsets.only(bottom: 8),
@@ -53,7 +81,10 @@ class TaskCard extends StatelessWidget {
           child: Row(
             children: [
               IconButton(
-                onPressed: onToggle,
+                onPressed: () {
+                  AppFeedback.medium();
+                  onToggle();
+                },
                 icon: todo.completed
                     ? const Icon(Icons.check_circle,
                         color: AppColors.primary, size: 24)

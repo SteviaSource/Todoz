@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/todo.dart';
+import '../services/app_feedback.dart';
 import '../services/vault_repository.dart';
 import '../theme/app_theme.dart';
 
@@ -110,6 +111,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    AppFeedback.light();
     setState(() => _saving = true);
     try {
       if (widget.todo == null) {
@@ -324,7 +326,11 @@ class _PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onSelected,
+      onTap: () {
+        AppFeedback.selection();
+        onSelected();
+      },
+      enableFeedback: false,
       borderRadius: BorderRadius.circular(20),
       child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
