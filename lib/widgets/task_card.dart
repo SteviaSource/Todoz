@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/vault_backend.dart';
-import '../theme/app_theme.dart';
 import 'link_preview.dart';
 import 'task_badges.dart';
 
@@ -90,6 +89,7 @@ class _TaskCardState extends State<TaskCard> {
     final isToday = todo.due != null &&
         DateTime(now.year, now.month, now.day) ==
             DateTime(todo.due!.year, todo.due!.month, todo.due!.day);
+    final scheme = Theme.of(context).colorScheme;
 
     return Dismissible(
       key: ValueKey('todo-${todo.id}'),
@@ -113,7 +113,7 @@ class _TaskCardState extends State<TaskCard> {
         padding: const EdgeInsets.only(left: 20),
         margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.35),
+          color: scheme.primary.withValues(alpha: 0.35),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Icon(
@@ -139,7 +139,7 @@ class _TaskCardState extends State<TaskCard> {
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: todo.completed ? AppColors.card : AppColors.cardHighlight,
+            color: todo.completed ? scheme.surfaceContainerHighest : scheme.primaryContainer.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
@@ -150,10 +150,10 @@ class _TaskCardState extends State<TaskCard> {
                   widget.onToggle();
                 },
                 icon: todo.completed
-                    ? const Icon(Icons.check_circle,
-                        color: AppColors.primary, size: 24)
-                    : const Icon(Icons.radio_button_unchecked,
-                        color: AppColors.muted, size: 24),
+                    ? Icon(Icons.check_circle,
+                        color: scheme.primary, size: 24)
+                    : Icon(Icons.radio_button_unchecked,
+                        color: scheme.outline, size: 24),
                 visualDensity: VisualDensity.compact,
                 tooltip: todo.completed ? 'Mark as not done' : 'Mark as done',
               ),
@@ -169,7 +169,7 @@ class _TaskCardState extends State<TaskCard> {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
-                        color: todo.completed ? AppColors.muted : AppColors.text,
+                        color: todo.completed ? scheme.outline : scheme.onSurface,
                         decoration:
                             todo.completed ? TextDecoration.lineThrough : null,
                       ),
@@ -180,9 +180,9 @@ class _TaskCardState extends State<TaskCard> {
                         todo.body.trim().split('\n').first,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: AppColors.textSoft,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                     ],

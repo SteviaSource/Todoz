@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 /// Night-mode palette extracted from the FigCraft design
 /// (`todo-night-mode.figcraft`).
+///
+/// These are the **fallback** colors used when dynamic color is not available
+/// and no user override is set.
 class AppColors {
   static const Color background = Color(0xFF0B011A); // deep purple-black
   static const Color surface = Color(0xFF101010);
@@ -19,15 +22,17 @@ class AppColors {
   static const Color textSoft = Color(0xFFB5B5B5);
 }
 
-ThemeData appTheme() {
+/// Builds the app's Material 3 dark theme.
+///
+/// [seedColor] is the color to derive the theme from:
+/// - If `null`, uses the default purple seed.
+/// - If provided, it may come from the device's dynamic color (Material You)
+///   or from the user's explicit choice in settings.
+ThemeData appTheme({Color? seedColor}) {
+  final seed = seedColor ?? AppColors.primary;
   final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.primary,
+    seedColor: seed,
     brightness: Brightness.dark,
-  ).copyWith(
-    primary: AppColors.primary,
-    secondary: AppColors.accent,
-    surface: AppColors.surface,
-    onSurface: AppColors.text,
   );
 
   return ThemeData(
@@ -35,24 +40,27 @@ ThemeData appTheme() {
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: scheme,
-    scaffoldBackgroundColor: AppColors.background,
+    scaffoldBackgroundColor: scheme.surface,
     cardTheme: CardThemeData(
-      color: AppColors.card,
+      color: scheme.surfaceContainerHighest,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
       ),
       margin: EdgeInsets.zero,
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.background,
+    dividerTheme: DividerThemeData(
+      color: scheme.outlineVariant,
+      thickness: 1,
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      centerTitle: false,
+      centerTitle: true,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
-        color: AppColors.text,
+        color: scheme.onSurface,
         fontSize: 22,
         fontWeight: FontWeight.w700,
         fontFamily: 'Roboto',
@@ -60,8 +68,8 @@ ThemeData appTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.surface,
-      hintStyle: TextStyle(color: AppColors.muted),
+      fillColor: scheme.surfaceContainer,
+      hintStyle: TextStyle(color: scheme.outline),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(24),
         borderSide: BorderSide.none,
@@ -72,59 +80,63 @@ ThemeData appTheme() {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(24),
-        borderSide: BorderSide(color: AppColors.primary),
+        borderSide: BorderSide(color: scheme.primary),
       ),
       contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 14),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: AppColors.card,
-      selectedColor: AppColors.accent,
-      side: BorderSide(color: AppColors.border),
-      labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text),
+      backgroundColor: scheme.surfaceContainerHighest,
+      selectedColor: scheme.secondary,
+      side: BorderSide(color: scheme.outlineVariant),
+      labelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: scheme.onSurface,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.card,
-      contentTextStyle: TextStyle(color: AppColors.text, fontSize: 14),
-      actionTextColor: AppColors.accent,
+      backgroundColor: scheme.surfaceContainerHighest,
+      contentTextStyle: TextStyle(color: scheme.onSurface, fontSize: 14),
+      actionTextColor: scheme.secondary,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: AppColors.card,
+      backgroundColor: scheme.surfaceContainerHighest,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
       ),
       titleTextStyle: TextStyle(
-        color: AppColors.text,
+        color: scheme.onSurface,
         fontSize: 22,
         fontWeight: FontWeight.w700,
       ),
       contentTextStyle: TextStyle(
-        color: AppColors.textSoft,
+        color: scheme.onSurfaceVariant,
         fontSize: 14,
         height: 1.5,
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: AppColors.surface,
-      modalBackgroundColor: AppColors.surface,
+      backgroundColor: scheme.surfaceContainer,
+      modalBackgroundColor: scheme.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: AppColors.primary,
+      color: scheme.primary,
     ),
     timePickerTheme: TimePickerThemeData(
-      dialBackgroundColor: AppColors.surface,
-      dialTextColor: AppColors.text,
-      dayPeriodTextColor: AppColors.accent,
+      dialBackgroundColor: scheme.surfaceContainer,
+      dialTextColor: scheme.onSurface,
+      dayPeriodTextColor: scheme.secondary,
     ),
   );
 }

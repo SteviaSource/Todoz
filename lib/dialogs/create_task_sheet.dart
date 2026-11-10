@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/vault_repository.dart';
-import '../theme/app_theme.dart';
 import 'notes_editor_dialog.dart';
 
 /// Bottom sheet for creating (or editing, when [todo] is given) a task:
@@ -17,7 +16,7 @@ Future<void> showCreateTaskSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -78,9 +77,9 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
       lastDate: now.add(const Duration(days: 365 * 5)),
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-          colorScheme: const ColorScheme.dark(
-            primary: AppColors.primary,
-            onPrimary: Colors.white,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Theme.of(ctx).colorScheme.primary,
+            brightness: Brightness.dark,
           ),
         ),
         child: child!,
@@ -171,6 +170,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final viewInsets = MediaQuery.of(context).viewInsets;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + viewInsets.bottom),
@@ -186,7 +186,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.border,
+                    color: scheme.outlineVariant,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -197,7 +197,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.text,
+                  color: scheme.onSurface,
                 ),
               ),
               const SizedBox(height: 16),
@@ -228,7 +228,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                   ),
                   const SizedBox(width: 8),
                   IconButton(
-                    icon: const Icon(Icons.open_in_full, size: 22, color: AppColors.textSoft),
+                    icon: Icon(Icons.open_in_full, size: 22, color: scheme.onSurfaceVariant),
                     tooltip: 'Edit notes in full screen',
                     onPressed: _openNotesEditor,
                   ),
@@ -257,8 +257,8 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                     _PillChip(
                       label: s,
                       selected: s == _space,
-                      badgeColor: AppColors.primary,
-                      badgeTextColor: Colors.white,
+                      badgeColor: scheme.primary,
+                      badgeTextColor: scheme.onPrimary,
                       onSelected: () => setState(() {
                         _space = s;
                         _showNewSpaceInput = false;
@@ -267,8 +267,8 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                   _PillChip(
                     label: '+ New',
                     selected: _showNewSpaceInput,
-                    badgeColor: AppColors.accent,
-                    badgeTextColor: Colors.black87,
+                    badgeColor: scheme.secondary,
+                    badgeTextColor: scheme.onSecondary,
                     onSelected: () => setState(() => _showNewSpaceInput = true),
                   ),
                 ],
@@ -299,7 +299,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                      style: FilledButton.styleFrom(backgroundColor: scheme.primary),
                       onPressed: () {
                         final name = _newSpaceCtrl.text.trim();
                         if (name.isNotEmpty) {
@@ -323,9 +323,9 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                       onPressed: _pickDate,
                       style: OutlinedButton.styleFrom(
                         foregroundColor:
-                            _due != null ? AppColors.accent : AppColors.textSoft,
+                            _due != null ? scheme.secondary : scheme.onSurfaceVariant,
                         side: BorderSide(
-                          color: _due != null ? AppColors.accent : AppColors.border,
+                          color: _due != null ? scheme.secondary : scheme.outlineVariant,
                         ),
                       ),
                       icon: const Icon(Icons.calendar_today, size: 18),
@@ -345,9 +345,9 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                       child: OutlinedButton.icon(
                         onPressed: _pickTime,
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: _dueHasTime ? AppColors.accent : AppColors.textSoft,
+                          foregroundColor: _dueHasTime ? scheme.secondary : scheme.onSurfaceVariant,
                           side: BorderSide(
-                            color: _dueHasTime ? AppColors.accent : AppColors.border,
+                            color: _dueHasTime ? scheme.secondary : scheme.outlineVariant,
                           ),
                         ),
                         icon: const Icon(Icons.schedule, size: 18),
@@ -367,7 +367,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
                         _due = null;
                         _dueHasTime = false;
                       }),
-                      icon: const Icon(Icons.close, size: 18, color: AppColors.muted),
+                      icon: Icon(Icons.close, size: 18, color: scheme.outline),
                       tooltip: 'Clear date',
                     ),
                   ],
@@ -377,19 +377,19 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
               FilledButton(
                 onPressed: _saving ? null : _save,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
                   minimumSize: const Size.fromHeight(50),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(25),
                   ),
                 ),
                 child: _saving
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
+                            strokeWidth: 2, color: scheme.onPrimary),
                       )
                     : const Text(
                         'Save task',
@@ -421,6 +421,7 @@ class _PillChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return InkWell(
       onTap: () {
         AppFeedback.selection();
@@ -431,16 +432,16 @@ class _PillChip extends StatelessWidget {
       child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       decoration: BoxDecoration(
-        color: selected ? badgeColor : AppColors.surface,
+        color: selected ? badgeColor : scheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: selected ? badgeColor : AppColors.border),
+        border: Border.all(color: selected ? badgeColor : scheme.outlineVariant),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
-          color: selected ? badgeTextColor : AppColors.textSoft,
+          color: selected ? badgeTextColor : scheme.onSurfaceVariant,
         ),
       ),
       ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../theme/app_theme.dart';
 
 /// Extracts HTTP/HTTPS URLs from markdown text.
 ///
@@ -57,6 +56,7 @@ class LinkPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final domain = domainFromUrl(url);
     final favicon = faviconUrl(url);
 
@@ -68,9 +68,9 @@ class LinkPreviewCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: AppColors.card,
+            color: scheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Row(
             children: [
@@ -79,7 +79,7 @@ class LinkPreviewCard extends StatelessWidget {
                 width: 20,
                 height: 20,
                 decoration: BoxDecoration(
-                  color: AppColors.border,
+                  color: scheme.outlineVariant,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: favicon.isNotEmpty
@@ -87,16 +87,16 @@ class LinkPreviewCard extends StatelessWidget {
                         favicon,
                         width: 20,
                         height: 20,
-                        errorBuilder: (context, error, stackTrace) => const Icon(
+                        errorBuilder: (context, error, stackTrace) => Icon(
                           Icons.language,
                           size: 14,
-                          color: AppColors.muted,
+                          color: scheme.outline,
                         ),
                       )
-                    : const Icon(
+                    : Icon(
                         Icons.language,
                         size: 14,
-                        color: AppColors.muted,
+                        color: scheme.outline,
                       ),
               ),
               const SizedBox(width: 10),
@@ -107,19 +107,19 @@ class LinkPreviewCard extends StatelessWidget {
                   children: [
                     Text(
                       domain,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.text,
+                        color: scheme.onSurface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
                       url,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: AppColors.muted,
+                        color: scheme.outline,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -128,10 +128,10 @@ class LinkPreviewCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(
+              Icon(
                 Icons.open_in_new,
                 size: 16,
-                color: AppColors.accent,
+                color: scheme.secondary,
               ),
             ],
           ),
@@ -149,18 +149,19 @@ class LinkPreviews extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final urls = extractUrls(text);
     if (urls.isEmpty) return const SizedBox.shrink();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Links',
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: AppColors.textSoft,
+            color: scheme.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: 6),

@@ -10,8 +10,12 @@ database**: every todo is a Markdown note with YAML frontmatter stored in
 same vault on another device loads the same todos. There is no server.
 
 - Flutter 3.47.x, Dart, Material 3 dark theme only (night-mode design).
-- Design source: `~/Downloads/todo-night-mode.figcraft`; palette lives in
-  `lib/theme/app_theme.dart` (`AppColors` — do not introduce a new palette).
+- **Dynamic color (Material You):** the app uses the device's wallpaper-derived
+  color by default via `dynamic_color` package. User can override with a preset
+  swatch in Settings → Theme color. Stored in prefs key `theme_seed_color`.
+- Design source: `~/Downloads/todo-night-mode.figcraft`; `AppColors` in
+  `lib/theme/app_theme.dart` are the **fallback** palette when dynamic color
+  is unavailable and no user override is set.
 
 ## Commands
 
@@ -54,9 +58,10 @@ Whenever you edit or modify any `.dart` file under `lib/` in this project:
 
 ```
 lib/
-  main.dart                        # TodozApp + VaultGate (prefs key 'vault_path')
+  main.dart                        # TodozApp + VaultGate + dynamic color init (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
   services/app_feedback.dart       # AppFeedback: explicit haptic/tactile vibration triggers
+  services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + writeAttachment
   services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management
   screens/vault_selection_screen.dart
@@ -68,7 +73,7 @@ lib/
   widgets/markdown_body.dart       # Markdown renderer with syntax-highlighted code blocks (copy + fullscreen)
   widgets/link_preview.dart        # URL extraction and clickable link cards with favicons
   widgets/attachment_widget.dart   # Attachment cards with file-type icons, size display, and open-in-app
-  theme/app_theme.dart             # appTheme() + AppColors
+  theme/app_theme.dart             # appTheme(seedColor) + AppColors fallback palette
 android/app/src/main/kotlin/com/listodo/todoz/
   VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault" (includes copyFile, listAttachments, readAttachment, openFile)
   MainActivity.kt                  # forwards onActivityResult to the plugin
@@ -162,6 +167,11 @@ syntax-highlighted code blocks. The atom-one-dark theme matches Obsidian's dark 
 
 * None — `flutter test` passes in full (including `app_flow_test.dart`).
 * `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
+* `dynamic_color` package: `dynamic_color: ^1.7.0` in `pubspec.yaml`.
+* **Theme color:** `appTheme()` accepts an optional `seedColor` parameter. The
+  `DynamicColorBuilder` in `main.dart` provides the device's dynamic color;
+  `ColorPreferences` stores the user's override. Structural colors in widgets
+  should use `Theme.of(context).colorScheme` roles, not hardcoded `AppColors`.
 
 ## App icon
 

@@ -6,7 +6,7 @@ import 'package:todoz/services/vault_repository.dart';
 import '../dialogs/create_task_sheet.dart';
 import '../models/todo.dart';
 import '../services/app_feedback.dart';
-import '../theme/app_theme.dart';
+import '../services/color_preferences.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_detail_sheet.dart';
 
@@ -16,11 +16,13 @@ class HomeScreen extends StatefulWidget {
     required this.repo,
     required this.vaultPath,
     required this.onSwitchVault,
+    this.onColorChanged,
   });
 
   final VaultRepository repo;
   final String vaultPath;
   final VoidCallback onSwitchVault;
+  final VoidCallback? onColorChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -77,7 +79,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
         title: const Text('Delete task?'),
         content: Text('“${t.title}” will be removed from your vault.'),
         actions: [
@@ -155,8 +156,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openCreate,
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
         elevation: 0,
         icon: const Icon(Icons.add),
         label: const Text(
@@ -183,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
         repo: widget.repo,
         vaultPath: widget.vaultPath,
         onSwitchVault: widget.onSwitchVault,
+        onColorChanged: widget.onColorChanged,
       ),
     );
   }
@@ -281,8 +281,8 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
             onChanged: widget.onSearchChanged,
             decoration: InputDecoration(
               hintText: 'Try to find task....',
-              prefixIcon: const Icon(Icons.search,
-                  size: 20, color: AppColors.muted),
+              prefixIcon: Icon(Icons.search,
+                  size: 20, color: Theme.of(context).colorScheme.outline),
               suffixIcon: widget.query.isEmpty
                   ? null
                   : IconButton(
@@ -336,7 +336,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
             child: Text(
               'No tasks match "${widget.query}".',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted),
+              style: TextStyle(color: Theme.of(context).colorScheme.outline),
             ),
           ),
         );
@@ -367,11 +367,23 @@ class _VaultDialog extends StatelessWidget {
     required this.repo,
     required this.vaultPath,
     required this.onSwitchVault,
+    this.onColorChanged,
   });
 
   final VaultRepository repo;
   final String vaultPath;
   final VoidCallback onSwitchVault;
+  final VoidCallback? onColorChanged;
+
+  Future<void> _pickColor(BuildContext ctx) async {
+    final Color? picked = await showDialog<Color>(
+      context: ctx,
+      builder: (c) => _ColorPickerDialog(onColorChanged: onColorChanged),
+    );
+    if (picked != null) {
+      onColorChanged?.call();
+    }
+  }
 
   void _showManageSpaces(BuildContext ctx) {
     showDialog<void>(
@@ -385,10 +397,9 @@ class _VaultDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.card,
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.folder_open, color: AppColors.accent),
+          Icon(Icons.folder_open, color: Theme.of(context).colorScheme.secondary),
           SizedBox(width: 10),
           Expanded(child: Text('Obsidian vault')),
         ],
@@ -399,20 +410,26 @@ class _VaultDialog extends StatelessWidget {
         children: [
           Text(
             vaultPath,
-            style: const TextStyle(color: AppColors.textSoft, fontSize: 13),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'Tasks are stored as Markdown notes in the Todoz folder '
             'inside this vault. Edit them in Obsidian, sync the vault to '
             'another device, and TODOZ will pick them up automatically.',
-            style: TextStyle(color: AppColors.textSoft, height: 1.5),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: () => _showManageSpaces(context),
             icon: const Icon(Icons.category_outlined, size: 18),
             label: const Text('Manage categories'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _pickColor(context),
+            icon: const Icon(Icons.palette_outlined, size: 18),
+            label: const Text('Theme color'),
           ),
         ],
       ),
@@ -422,7 +439,6 @@ class _VaultDialog extends StatelessWidget {
           child: const Text('Close'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
           onPressed: () {
             Navigator.pop(context);
             onSwitchVault();
@@ -469,7 +485,6 @@ class _ManageSpacesDialogState extends State<_ManageSpacesDialog> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
         title: const Text('Remove category?'),
         content: Text('“$space” will be removed. Tasks in this category will remain unchanged.'),
         actions: [
@@ -498,10 +513,9 @@ class _ManageSpacesDialogState extends State<_ManageSpacesDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.card,
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.category, color: AppColors.accent),
+          Icon(Icons.category, color: Theme.of(context).colorScheme.secondary),
           SizedBox(width: 10),
           Expanded(child: Text('Manage categories')),
         ],
@@ -545,7 +559,7 @@ class _ManageSpacesDialogState extends State<_ManageSpacesDialog> {
             const SizedBox(height: 16),
             const Text(
               'Add new category',
-              style: TextStyle(color: AppColors.textSoft, fontSize: 12),
+              style: TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
             Row(
@@ -562,7 +576,6 @@ class _ManageSpacesDialogState extends State<_ManageSpacesDialog> {
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
                   onPressed: _addSpace,
                   child: const Text('Add'),
                 ),
@@ -594,34 +607,35 @@ class _SpaceItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: scheme.surfaceContainer,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
           Icon(
             Icons.folder_outlined,
             size: 18,
-            color: hasTodos ? AppColors.accent : AppColors.muted,
+            color: hasTodos ? scheme.secondary : scheme.outline,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               name,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: AppColors.text,
+                color: scheme.onSurface,
               ),
             ),
           ),
           if (hasTodos)
-            const Text(
+            Text(
               'Has tasks',
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
+              style: TextStyle(color: scheme.outline, fontSize: 11),
             ),
           IconButton(
             onPressed: onRemove,
@@ -647,6 +661,7 @@ class _AccessError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -657,19 +672,19 @@ class _AccessError extends StatelessWidget {
               width: 88,
               height: 88,
               decoration: BoxDecoration(
-                color: AppColors.cardHighlight,
+                color: scheme.primaryContainer.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.lock_outline,
-                  size: 40, color: AppColors.textSoft),
+              child: Icon(Icons.lock_outline,
+                  size: 40, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               "Can't read the vault",
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: AppColors.text,
+                color: scheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),
@@ -678,7 +693,7 @@ class _AccessError extends StatelessWidget {
               'revoked. On Android, pick the vault again (Switch vault) to '
               're-grant the folder. ($error)',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted, height: 1.5),
+              style: TextStyle(color: scheme.outline, height: 1.5),
             ),
             const SizedBox(height: 20),
             Row(
@@ -687,8 +702,6 @@ class _AccessError extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onRetry,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
                     minimumSize: const Size.fromHeight(48),
                   ),
                   icon: const Icon(Icons.refresh),
@@ -715,6 +728,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -725,37 +739,35 @@ class _EmptyState extends StatelessWidget {
               width: 88,
               height: 88,
               decoration: BoxDecoration(
-                color: AppColors.cardHighlight,
+                color: scheme.primaryContainer.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.checklist_rounded,
                 size: 40,
-                color: AppColors.textSoft,
+                color: scheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'No tasks yet',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: AppColors.text,
+                color: scheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Add your first task — it becomes a Markdown note\nin your '
               'Obsidian vault.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted, height: 1.5),
+              style: TextStyle(color: scheme.outline, height: 1.5),
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: onAdd,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
                 minimumSize: const Size.fromHeight(48),
               ),
               icon: const Icon(Icons.add),
@@ -764,6 +776,109 @@ class _EmptyState extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Material You style color picker with preset swatches and an "Auto" option
+/// that falls back to the device's dynamic color.
+class _ColorPickerDialog extends StatefulWidget {
+  const _ColorPickerDialog({this.onColorChanged});
+
+  final VoidCallback? onColorChanged;
+
+  @override
+  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
+}
+
+class _ColorPickerDialogState extends State<_ColorPickerDialog> {
+  Color? _selected;
+
+  static const _swatches = <Color>[
+    Color(0xFF9B60F7), // Purple (default)
+    Color(0xFF6750A4), // Material You purple
+    Color(0xFF4D9CF9), // Blue
+    Color(0xFF5BB974), // Green
+    Color(0xFFFFB74D), // Orange
+    Color(0xFFE86A6A), // Red
+    Color(0xFFEA80FC), // Pink
+    Color(0xFFCCBF95), // Gold
+    Color(0xFFB0CCAE), // Sage
+    Color(0xFF90CAF9), // Sky
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    ColorPreferences.getSeedColor().then((value) {
+      if (value != null) setState(() => _selected = value);
+    });
+  }
+
+  Future<void> _pick(Color? color) async {
+    await ColorPreferences.setSeedColor(color);
+    if (mounted) {
+      _selected = color;
+      widget.onColorChanged?.call();
+      Navigator.pop(context, color);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Theme color'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: Icon(
+              Icons.auto_awesome,
+              color: _selected == null ? scheme.primary : scheme.onSurface,
+            ),
+            title: const Text('Auto (device color)'),
+            subtitle: const Text('Use your phone wallpaper color'),
+            onTap: () => _pick(null),
+            selected: _selected == null,
+            selectedTileColor: scheme.primaryContainer,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final c in _swatches)
+                GestureDetector(
+                  onTap: () => _pick(c),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: c,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _selected?.toARGB32() == c.toARGB32()
+                            ? scheme.onSurface
+                            : scheme.outlineVariant,
+                        width: _selected?.toARGB32() == c.toARGB32() ? 3 : 1,
+                      ),
+                    ),
+                    child: _selected?.toARGB32() == c.toARGB32()
+                        ? const Icon(Icons.check, color: Colors.white, size: 24)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Done'),
+        ),
+      ],
     );
   }
 }

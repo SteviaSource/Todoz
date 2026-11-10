@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/atom-one-dark.dart';
 
-import '../theme/app_theme.dart';
 
 /// Renders a markdown string with syntax-highlighted code blocks.
 ///
@@ -74,6 +73,7 @@ class _PlainTextBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final spans = <InlineSpan>[];
     final regex = RegExp(r'(\*\*|`)(.*?)\1');
     int lastEnd = 0;
@@ -83,7 +83,7 @@ class _PlainTextBlock extends StatelessWidget {
         spans.add(
           TextSpan(
             text: text.substring(lastEnd, match.start),
-            style: const TextStyle(fontSize: 14, color: AppColors.text),
+            style: TextStyle(fontSize: 14, color: scheme.onSurface),
           ),
         );
       }
@@ -95,9 +95,9 @@ class _PlainTextBlock extends StatelessWidget {
         spans.add(
           TextSpan(
             text: content,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              color: AppColors.text,
+              color: scheme.onSurface,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -108,9 +108,9 @@ class _PlainTextBlock extends StatelessWidget {
             text: content,
             style: TextStyle(
               fontSize: 13,
-              color: AppColors.accent,
+              color: scheme.secondary,
               fontFamily: 'monospace',
-              backgroundColor: AppColors.card,
+              backgroundColor: scheme.surfaceContainerHighest,
             ),
           ),
         );
@@ -123,7 +123,7 @@ class _PlainTextBlock extends StatelessWidget {
       spans.add(
         TextSpan(
           text: text.substring(lastEnd),
-          style: const TextStyle(fontSize: 14, color: AppColors.text),
+          style: TextStyle(fontSize: 14, color: scheme.onSurface),
         ),
       );
     }
@@ -160,6 +160,7 @@ class CodeBlockWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xff282c34),
@@ -176,23 +177,23 @@ class CodeBlockWidget extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 12, top: 6, bottom: 6),
                   child: Text(
                     language,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: AppColors.muted,
+                      color: scheme.outline,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               const Spacer(),
               IconButton(
-                icon: const Icon(Icons.copy, size: 18, color: AppColors.muted),
+                icon: Icon(Icons.copy, size: 18, color: scheme.outline),
                 tooltip: 'Copy code',
                 onPressed: () => _copy(context),
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 padding: EdgeInsets.zero,
               ),
               IconButton(
-                icon: const Icon(Icons.open_in_full, size: 18, color: AppColors.muted),
+                icon: Icon(Icons.open_in_full, size: 18, color: scheme.outline),
                 tooltip: 'Fullscreen',
                 onPressed: () => _expand(context),
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -237,8 +238,9 @@ class _CodeBlockFullscreenDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Dialog(
-      backgroundColor: AppColors.card,
+      backgroundColor: scheme.surfaceContainerHighest,
       child: Stack(
         children: [
           Column(
@@ -251,9 +253,9 @@ class _CodeBlockFullscreenDialog extends StatelessWidget {
                     if (language.isNotEmpty)
                       Text(
                         language,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          color: AppColors.muted,
+                          color: scheme.outline,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -263,7 +265,7 @@ class _CodeBlockFullscreenDialog extends StatelessWidget {
                       icon: const Icon(Icons.copy, size: 18),
                       label: const Text('Copy'),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.accent,
+                        foregroundColor: scheme.secondary,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -272,24 +274,24 @@ class _CodeBlockFullscreenDialog extends StatelessWidget {
                       icon: const Icon(Icons.close, size: 18),
                       label: const Text('Close'),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.textSoft,
+                        foregroundColor: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: AppColors.border),
+              Divider(height: 1, color: scheme.outlineVariant),
               // Scrollable code content
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(12),
                   child: SelectableText(
                     code,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontFamily: 'monospace',
                       height: 1.5,
-                      color: AppColors.text,
+                      color: scheme.onSurface,
                     ),
                   ),
                 ),

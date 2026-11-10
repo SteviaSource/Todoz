@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/todo.dart';
-import '../theme/app_theme.dart';
 
 /// Attachment badge types that appear on task cards.
 enum AttachmentBadgeType {
-  link(Icons.link, AppColors.accent, 'Link'),
+  link(Icons.link, Colors.amber, 'Link'),
   pdf(Icons.picture_as_pdf, Colors.redAccent, 'PDF'),
   image(Icons.image, Colors.tealAccent, 'Image');
 
@@ -50,18 +49,19 @@ class TaskInfoChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: AppColors.textSoft,
+          color: scheme.onSurfaceVariant,
         ),
       ),
     );
@@ -135,19 +135,20 @@ class TaskDueChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: hot ? AppColors.accent : Colors.transparent,
+        color: hot ? scheme.secondary : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: hot ? AppColors.accent : AppColors.border),
+        border: Border.all(color: hot ? scheme.secondary : scheme.outlineVariant),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: hot ? const Color(0xFF101010) : AppColors.textSoft,
+          color: hot ? scheme.onSecondary : scheme.onSurfaceVariant,
         ),
       ),
     );

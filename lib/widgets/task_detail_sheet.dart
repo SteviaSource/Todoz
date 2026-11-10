@@ -5,7 +5,6 @@ import '../dialogs/create_task_sheet.dart';
 import '../dialogs/notes_editor_dialog.dart';
 import '../models/todo.dart';
 import '../services/vault_repository.dart';
-import '../theme/app_theme.dart';
 import 'attachment_widget.dart';
 import 'link_preview.dart';
 import 'markdown_body.dart';
@@ -88,8 +87,9 @@ class _TaskDetailFullscreenDialogState
         (todo.due!.isBefore(DateTime(now.year, now.month, now.day)) ||
             todo.due!.isAtSameMomentAs(DateTime(now.year, now.month, now.day)));
 
+    final scheme = Theme.of(context).colorScheme;
     return Dialog(
-      backgroundColor: AppColors.surface,
+      backgroundColor: scheme.surface,
       insetPadding: const EdgeInsets.all(0),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
@@ -100,12 +100,12 @@ class _TaskDetailFullscreenDialogState
             // Header bar with close button
             Row(
               children: [
-                const Text(
+                Text(
                   'Task Details',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.muted,
+                    color: scheme.outline,
                   ),
                 ),
                 const Spacer(),
@@ -114,12 +114,12 @@ class _TaskDetailFullscreenDialogState
                   icon: const Icon(Icons.close, size: 20),
                   label: const Text('Close'),
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.textSoft,
+                    foregroundColor: scheme.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: scheme.outlineVariant),
             const SizedBox(height: 12),
             // Title
             Text(
@@ -127,7 +127,7 @@ class _TaskDetailFullscreenDialogState
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
-                color: todo.completed ? AppColors.muted : AppColors.text,
+                color: todo.completed ? scheme.outline : scheme.onSurface,
                 decoration:
                     todo.completed ? TextDecoration.lineThrough : null,
               ),
@@ -148,11 +148,11 @@ class _TaskDetailFullscreenDialogState
             if (todo.due != null) ...[
               Row(
                 children: [
-                  const Icon(Icons.schedule, size: 18, color: AppColors.accent),
+                  Icon(Icons.schedule, size: 18, color: scheme.secondary),
                   const SizedBox(width: 8),
                   Text(
                     _dueText,
-                    style: const TextStyle(fontSize: 14, color: AppColors.text),
+                    style: TextStyle(fontSize: 14, color: scheme.onSurface),
                   ),
                 ],
               ),
@@ -165,17 +165,17 @@ class _TaskDetailFullscreenDialogState
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Notes',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textSoft,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   IconButton(
                     onPressed: _notes,
-                    icon: const Icon(Icons.edit, size: 18, color: AppColors.textSoft),
+                    icon: Icon(Icons.edit, size: 18, color: scheme.onSurfaceVariant),
                     tooltip: 'Edit notes',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
@@ -194,7 +194,7 @@ class _TaskDetailFullscreenDialogState
               children: [
                 IconButton(
                   onPressed: _edit,
-                  icon: const Icon(Icons.edit_outlined, size: 22, color: AppColors.textSoft),
+                  icon: Icon(Icons.edit_outlined, size: 22, color: scheme.onSurfaceVariant),
                   tooltip: 'Edit task',
                 ),
                 IconButton(
@@ -204,7 +204,7 @@ class _TaskDetailFullscreenDialogState
                         ? Icons.check_circle
                         : Icons.radio_button_unchecked,
                     size: 26,
-                    color: AppColors.primary,
+                    color: scheme.primary,
                   ),
                   tooltip: todo.completed ? 'Mark as not done' : 'Mark as done',
                 ),
@@ -232,7 +232,7 @@ Future<void> showTaskDetailSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -303,6 +303,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final todo = widget.todo;
     final now = DateTime.now();
     final hot = todo.due != null &&
@@ -325,7 +326,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.border,
+                    color: scheme.outlineVariant,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -336,7 +337,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
-                  color: todo.completed ? AppColors.muted : AppColors.text,
+                  color: todo.completed ? scheme.outline : scheme.onSurface,
                   decoration:
                       todo.completed ? TextDecoration.lineThrough : null,
                 ),
@@ -355,11 +356,11 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
               if (todo.due != null) ...[
                 Row(
                   children: [
-                    const Icon(Icons.schedule, size: 18, color: AppColors.accent),
+                    Icon(Icons.schedule, size: 18, color: scheme.secondary),
                     const SizedBox(width: 8),
                     Text(
                       _dueText,
-                      style: const TextStyle(fontSize: 14, color: AppColors.text),
+                      style: TextStyle(fontSize: 14, color: scheme.onSurface),
                     ),
                   ],
                 ),
@@ -372,17 +373,17 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Notes',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textSoft,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     IconButton(
                       onPressed: _notes,
-                      icon: const Icon(Icons.edit, size: 18, color: AppColors.textSoft),
+                      icon: Icon(Icons.edit, size: 18, color: scheme.onSurfaceVariant),
                       tooltip: 'Edit notes',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
@@ -401,7 +402,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                 children: [
                   IconButton(
                     onPressed: _edit,
-                    icon: const Icon(Icons.edit_outlined, size: 22, color: AppColors.textSoft),
+                    icon: Icon(Icons.edit_outlined, size: 22, color: scheme.onSurfaceVariant),
                     tooltip: 'Edit task',
                   ),
                   IconButton(
@@ -411,7 +412,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                           ? Icons.check_circle
                           : Icons.radio_button_unchecked,
                       size: 26,
-                      color: AppColors.primary,
+                      color: scheme.primary,
                     ),
                     tooltip: todo.completed ? 'Mark as not done' : 'Mark as done',
                   ),

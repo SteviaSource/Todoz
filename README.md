@@ -31,7 +31,8 @@ Get the latest build for your platform:
 - 📱 **Fullscreen task preview** — swipe up on any task detail to expand to full-width view.
 - 🔁 **Live sync** — file watching + polling pick up edits made in Obsidian or via git.
 - 📱 **GrapheneOS-friendly** — uses Android Storage Access Framework (SAF); no "All files access" required.
-- 🌙 **Night mode** — dark theme design system in deep purple-black, purple, and amber.
+- 🎨 **Dynamic color (Material You)** — UI adapts to your phone's wallpaper color; override with a preset swatch in Settings.
+- 🌙 **Night mode** — dark theme only, fully integrated with Material 3 dynamic color.
 
 ---
 
@@ -86,6 +87,8 @@ flutter run            # desktop or device
 | Model | `lib/models/todo.dart` | `Todo` ↔ Markdown/YAML frontmatter |
 | Backend | `lib/services/vault_backend.dart` | `LocalVaultBackend` / `SafVaultBackend` |
 | Repository | `lib/services/vault_repository.dart` | State, CRUD, sync loop, & space management |
+| Color prefs | `lib/services/color_preferences.dart` | Persist user's theme seed color choice |
+| Theme | `lib/theme/app_theme.dart` | Material 3 dark theme with dynamic color support |
 | Notes editor | `lib/dialogs/notes_editor_dialog.dart` | Fullscreen editor with formatting toolbar & undo |
 | Task detail | `lib/widgets/task_detail_sheet.dart` | Bottom sheet + fullscreen dialog (swipe-up) |
 | Markdown | `lib/widgets/markdown_body.dart` | Code block highlighting, copy, & fullscreen |

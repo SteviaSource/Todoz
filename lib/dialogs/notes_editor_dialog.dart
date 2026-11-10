@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../models/todo.dart';
 import '../services/vault_repository.dart';
-import '../theme/app_theme.dart';
 import '../widgets/attachment_widget.dart';
 import '../widgets/markdown_body.dart';
 
@@ -159,24 +158,25 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   }
 
   /// Display mode: rendered markdown preview.
-  Widget _buildDisplayMode() {
+  Widget _buildDisplayMode(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final text = _controller.text.trim();
     if (text.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.note_outlined, size: 64, color: AppColors.muted),
+            Icon(Icons.note_outlined, size: 64, color: scheme.outline),
             const SizedBox(height: 16),
             Text(
               'No notes yet',
-              style: TextStyle(fontSize: 18, color: AppColors.muted),
+              style: TextStyle(fontSize: 18, color: scheme.outline),
             ),
             const SizedBox(height: 8),
             TextButton(
               onPressed: _toggleEdit,
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.primary,
+                foregroundColor: scheme.primary,
               ),
               child: const Text(
                 'Tap to add notes',
@@ -201,11 +201,12 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   }
 
   /// Edit mode: raw text editor with formatting toolbar.
-  Widget _buildEditMode() {
+  Widget _buildEditMode(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Container(
-          color: AppColors.surface,
+          color: scheme.surface,
           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -230,7 +231,7 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
             ],
           ),
         ),
-        const Divider(height: 1, thickness: 1),
+        Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -240,17 +241,17 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
               autofocus: true,
               maxLines: null,
               textInputAction: TextInputAction.newline,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 height: 1.6,
-                color: AppColors.text,
+                color: scheme.onSurface,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
                 hintStyle: TextStyle(
                   fontSize: 16,
                   height: 1.6,
-                  color: AppColors.muted,
+                  color: scheme.outline,
                 ),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -355,46 +356,47 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: scheme.surface,
       appBar: AppBar(
-        backgroundColor: AppColors.surface,
+        backgroundColor: scheme.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.close, color: AppColors.text),
+          icon: Icon(Icons.close, color: scheme.onSurface),
           onPressed: _cancel,
           tooltip: 'Cancel',
         ),
-        title: const Text(
+        title: Text(
           'Notes',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppColors.text,
+            color: scheme.onSurface,
           ),
         ),
         actions: [
           if (_isEditing && _canUndo)
             IconButton(
-              icon: const Icon(Icons.undo, color: AppColors.textSoft),
+              icon: Icon(Icons.undo, color: scheme.onSurfaceVariant),
               onPressed: _undo,
               tooltip: 'Undo',
             ),
           if (_isEditing)
             IconButton(
-              icon: const Icon(Icons.check, color: AppColors.primary),
+              icon: Icon(Icons.check, color: scheme.primary),
               onPressed: _save,
               tooltip: 'Save',
             )
           else
             IconButton(
-              icon: const Icon(Icons.edit, color: AppColors.primary),
+              icon: Icon(Icons.edit, color: scheme.primary),
               onPressed: _toggleEdit,
               tooltip: 'Edit',
             ),
         ],
       ),
-      body: _isEditing ? _buildEditMode() : _buildDisplayMode(),
+      body: _isEditing ? _buildEditMode(context) : _buildDisplayMode(context),
     );
   }
 }
@@ -415,11 +417,12 @@ class _FormatButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final displayIcon = variant == 'block' ? Icons.density_medium : icon;
     return Tooltip(
       message: label,
       child: IconButton(
-        icon: Icon(displayIcon, size: 20, color: AppColors.textSoft),
+        icon: Icon(displayIcon, size: 20, color: scheme.onSurfaceVariant),
         onPressed: onPressed,
         tooltip: label,
         padding: const EdgeInsets.all(8),

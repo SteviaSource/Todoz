@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../services/vault_backend.dart';
-import '../theme/app_theme.dart';
 
 /// Returns true if the file is a previewable image type.
 bool isPreviewableImage(String fileName) {
@@ -55,7 +54,7 @@ bool isPreviewableImage(String fileName) {
     case 'csv':
       return (Icons.article, Colors.lightBlue);
     default:
-      return (Icons.attach_file, AppColors.muted);
+      return (Icons.attach_file, Colors.grey);
   }
 }
 
@@ -198,15 +197,16 @@ class _AttachmentCardState extends State<AttachmentCard> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     // Show image preview card for images
     if (isPreviewableImage(widget.fileName)) {
-      return _buildImageCard();
+      return _buildImageCard(scheme);
     }
     // Show icon card for other files
-    return _buildIconCard();
+    return _buildIconCard(scheme);
   }
 
-  Widget _buildImageCard() {
+  Widget _buildImageCard(ColorScheme scheme) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -214,9 +214,9 @@ class _AttachmentCardState extends State<AttachmentCard> {
         borderRadius: BorderRadius.circular(8),
         child: Container(
           decoration: BoxDecoration(
-            color: AppColors.card,
+            color: scheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,7 +228,7 @@ class _AttachmentCardState extends State<AttachmentCard> {
                     child: _loading
                         ? Container(
                             height: 150,
-                            color: AppColors.surface,
+                            color: scheme.surface,
                             child: const Center(
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
@@ -291,10 +291,10 @@ class _AttachmentCardState extends State<AttachmentCard> {
                     Expanded(
                       child: Text(
                         widget.fileName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.text,
+                          color: scheme.onSurface,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -303,9 +303,9 @@ class _AttachmentCardState extends State<AttachmentCard> {
                     const SizedBox(width: 6),
                     Text(
                       _loading ? '' : formatFileSize(_fileSize),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: AppColors.muted,
+                        color: scheme.outline,
                       ),
                     ),
                   ],
@@ -319,17 +319,18 @@ class _AttachmentCardState extends State<AttachmentCard> {
   }
 
   Widget _buildImagePlaceholder() {
+    final scheme = Theme.of(context).colorScheme;
     final (icon, color) = fileIconForName(widget.fileName);
     return Container(
       height: 150,
-      color: AppColors.surface,
+      color: scheme.surface,
       child: Center(
         child: Icon(icon, size: 48, color: color.withValues(alpha: 0.4)),
       ),
     );
   }
 
-  Widget _buildIconCard() {
+  Widget _buildIconCard(ColorScheme scheme) {
     final (icon, color) = fileIconForName(widget.fileName);
 
     return Material(
@@ -340,9 +341,9 @@ class _AttachmentCardState extends State<AttachmentCard> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: AppColors.card,
+            color: scheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Row(
             children: [
@@ -362,10 +363,10 @@ class _AttachmentCardState extends State<AttachmentCard> {
                   children: [
                     Text(
                       widget.fileName,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.text,
+                        color: scheme.onSurface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -373,9 +374,9 @@ class _AttachmentCardState extends State<AttachmentCard> {
                     const SizedBox(height: 2),
                     Text(
                       _loading ? 'Loading...' : formatFileSize(_fileSize),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: AppColors.muted,
+                        color: scheme.outline,
                       ),
                     ),
                   ],
@@ -387,7 +388,7 @@ class _AttachmentCardState extends State<AttachmentCard> {
                 onPressed: _open,
                 padding: const EdgeInsets.all(4),
                 constraints: const BoxConstraints(),
-                color: AppColors.accent,
+                color: scheme.secondary,
               ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 18),
@@ -501,6 +502,7 @@ class _AttachmentsListState extends State<AttachmentsList> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return FutureBuilder<List<String>>(
       future: _attachmentsFuture,
       builder: (context, snapshot) {
@@ -513,12 +515,12 @@ class _AttachmentsListState extends State<AttachmentsList> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Attachments',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textSoft,
+                color: scheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 6),

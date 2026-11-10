@@ -4,7 +4,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../services/vault_backend.dart';
-import '../theme/app_theme.dart';
 
 enum VaultStatus { idle, picked, confirmed }
 
@@ -124,7 +123,6 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
         title: const Text('Not an Obsidian vault?'),
         content: Text(
           'No .obsidian folder was found in:\n$path\n\n'
@@ -146,6 +144,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -163,9 +162,9 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: scheme.surface,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: scheme.outlineVariant),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -175,7 +174,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium
-                              ?.copyWith(color: AppColors.text),
+                              ?.copyWith(color: scheme.onSurface),
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -184,7 +183,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                           'so your tasks stay editable in Obsidian and travel '
                           'with the vault to any device.',
                           style: TextStyle(
-                            color: AppColors.textSoft,
+                            color: scheme.onSurfaceVariant,
                             height: 1.5,
                             fontSize: 14,
                           ),
@@ -200,20 +199,20 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                         FilledButton.icon(
                           onPressed: _working ? null : _pickVault,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
+                            backgroundColor: scheme.primary,
+                            foregroundColor: scheme.onPrimary,
                             minimumSize: const Size.fromHeight(52),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(26),
                             ),
                           ),
                           icon: _working
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: scheme.onPrimary,
                                   ),
                                 )
                               : const Icon(Icons.folder_open),
@@ -233,8 +232,8 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                         ? () => widget.onConfirmed(_pickedPath!)
                         : null,
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.accent,
-                      foregroundColor: const Color(0xFF101010),
+                      backgroundColor: scheme.secondary,
+                      foregroundColor: scheme.onSecondary,
                       minimumSize: const Size.fromHeight(52),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(26),
@@ -261,25 +260,26 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Container(
           width: 72,
           height: 72,
           decoration: BoxDecoration(
-            color: AppColors.primary,
+            color: scheme.primary,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.background, width: 6),
+            border: Border.all(color: scheme.surface, width: 6),
           ),
-          child: const Icon(Icons.checklist_rtl, size: 36, color: Colors.white),
+          child: Icon(Icons.checklist_rtl, size: 36, color: scheme.onPrimary),
         ),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           'TODOZ',
           style: TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.w800,
-            color: AppColors.text,
+            color: scheme.onSurface,
           ),
         ),
       ],
@@ -302,6 +302,7 @@ class _StatusPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     if (error != null) {
       return Text(
         error!,
@@ -315,7 +316,7 @@ class _StatusPanel extends StatelessWidget {
           looksLikeObsidian ? Icons.verified : Icons.warning_amber_rounded,
           color: looksLikeObsidian
               ? Colors.greenAccent
-              : AppColors.accent,
+              : scheme.secondary,
           size: 18,
         ),
         const SizedBox(width: 8),
@@ -324,7 +325,7 @@ class _StatusPanel extends StatelessWidget {
             looksLikeObsidian
                 ? 'Obsidian vault detected'
                 : 'Folder selected (no .obsidian found)',
-            style: const TextStyle(fontSize: 13, color: AppColors.textSoft),
+            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
           ),
         ),
       ],
