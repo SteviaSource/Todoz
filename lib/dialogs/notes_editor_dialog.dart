@@ -16,12 +16,18 @@ Future<String?> showNotesEditor(
   Todo? todo,
   VaultRepository? repo,
 }) {
+  // GlobalKey so the wrapper can access the dialog's controller text
+  final dialogKey = GlobalKey<_NotesEditorDialogState>();
   return showDialog<String?>(
     context: context,
     barrierDismissible: true,
     useRootNavigator: true,
     builder: (ctx) => _NotesEditorWrapper(
+      dialogKey: dialogKey,
+      hasUnsavedChanges: () => dialogKey.currentState?._hasUnsavedChanges ?? false,
+      onSave: onSave ?? (_) async {},
       child: _NotesEditorDialog(
+        key: dialogKey,
         initialText: initialText ?? '',
         onSave: onSave,
         todo: todo,
@@ -33,6 +39,7 @@ Future<String?> showNotesEditor(
 
 class _NotesEditorDialog extends StatefulWidget {
   const _NotesEditorDialog({
+    super.key,
     required this.initialText,
     this.onSave,
     this.todo,
@@ -107,48 +114,6 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
 
   /// Whether undo is available.
   bool get _canUndo => _undoStack.length > 1;
-
-  Future<void> _cancel() async {
-    if (_isEditing) {
-      // If in edit mode, ask to discard unsaved changes
-      if (_hasUnsavedChanges) {
-        final shouldDiscard = await _showDiscardDialog();
-        if (!mounted || !shouldDiscard) return;
-      }
-    }
-    // Close the notes editor, then pop the create task sheet underneath
-    // to return to the task overview
-    Navigator.of(context).pop(null);
-    // Pop the create task sheet if it's still underneath
-    if (mounted && Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    }
-  }
-
-  /// Confirm dialog for discarding unsaved changes.
-  Future<bool> _showDiscardDialog() async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Discard changes?'),
-        content: const Text('You have unsaved changes that will be lost.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Keep editing'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.red,
-            ),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
 
   void _toggleEdit() {
     setState(() {
@@ -235,34 +200,43 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
         ),
         Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
-              child: TextField(
-                controller: _controller,
-                focusNode: _focusNode,
-                autofocus: true,
-                maxLines: null,
-                textInputAction: TextInputAction.newline,
-                style: TextStyle(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 20),
+            child: TextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              autofocus: true,
+              maxLines: null,
+              textInputAction: TextInputAction.newline,
+              style: TextStyle(
+                fontSize: 16,
+                height: 1.6,
+                color: scheme.onSurface,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
+                hintStyle: const TextStyle(
                   fontSize: 16,
                   height: 1.6,
-                  color: scheme.onSurface,
                 ),
-                decoration: const InputDecoration(
-                  hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
-                  hintStyle: TextStyle(
-                    fontSize: 16,
-                    height: 1.6,
-                  ),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: scheme.outlineVariant),
                 ),
-                onChanged: (_) => _pushUndo(),
-                onSubmitted: (_) => _save(),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.3)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: scheme.outlineVariant),
+                ),
+                contentPadding: const EdgeInsets.all(12),
+                filled: true,
+                fillColor: scheme.surface,
               ),
+              onChanged: (_) => _pushUndo(),
+              onSubmitted: (_) => _save(),
             ),
           ),
         ),
@@ -393,11 +367,6 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
                   ),
                 ),
                 const Spacer(),
-                IconButton(
-                  icon: Icon(Icons.close, color: scheme.onSurface),
-                  onPressed: _cancel,
-                  tooltip: 'Cancel',
-                ),
                 if (_isEditing && _canUndo)
                   IconButton(
                     icon: Icon(Icons.undo, color: scheme.onSurfaceVariant),
@@ -432,37 +401,97 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
 
 /// Rounds the top corners and adds swipe-down-to-close.
 class _NotesEditorWrapper extends StatefulWidget {
-  const _NotesEditorWrapper({required this.child});
+  const _NotesEditorWrapper({
+    required this.dialogKey,
+    required this.child,
+    required this.hasUnsavedChanges,
+    required this.onSave,
+  });
+  final GlobalKey<_NotesEditorDialogState> dialogKey;
   final Widget child;
+  final bool Function() hasUnsavedChanges;
+  final Future<void> Function(String) onSave;
 
   @override
   State<_NotesEditorWrapper> createState() => _NotesEditorWrapperState();
 }
 
 class _NotesEditorWrapperState extends State<_NotesEditorWrapper> {
+  /// Get the current text from the dialog's controller via GlobalKey
+  String _getCurrentText() {
+    return widget.dialogKey.currentState?._controller.text ?? '';
+  }
+
+  Future<void> _dismiss() async {
+    if (widget.hasUnsavedChanges()) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Unsaved changes'),
+          content: const Text('You have unsaved changes. What would you like to do?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('discard'),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.red,
+              ),
+              child: const Text('Discard'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('save'),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (choice == 'save') {
+        // Save the current text and close
+        final text = _getCurrentText();
+        await widget.onSave(text);
+        if (mounted) Navigator.of(context).pop();
+      } else if (choice == 'discard') {
+        if (mounted) Navigator.of(context).pop();
+      }
+      // If null (cancelled), do nothing
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        top: true,
-        child: GestureDetector(
-          onVerticalDragEnd: (details) {
-            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
-              Navigator.of(context).pop();
-            }
-          },
-          child: Container(
-            alignment: Alignment.bottomCenter,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _dismiss();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          top: true,
+          child: GestureDetector(
+            onVerticalDragEnd: (details) {
+              if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
+                _dismiss();
+              }
+            },
+            onTap: () {
+              // Tapping the backdrop dismisses the dialog
+              _dismiss();
+            },
+            child: Container(
+              alignment: Alignment.bottomCenter,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                  ),
+                  child: widget.child,
                 ),
-                child: widget.child,
               ),
             ),
           ),

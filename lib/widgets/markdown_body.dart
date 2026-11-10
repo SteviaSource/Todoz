@@ -65,7 +65,7 @@ class MarkdownBody extends StatelessWidget {
   }
 }
 
-/// A plain text block with inline formatting (bold, inline code).
+/// A plain text block with inline formatting (bold, italic, inline code).
 class _PlainTextBlock extends StatelessWidget {
   const _PlainTextBlock({required this.text});
 
@@ -75,7 +75,8 @@ class _PlainTextBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final spans = <InlineSpan>[];
-    final regex = RegExp(r'(\*\*|`)(.*?)\1');
+    // Match bold (**), italic (*), and inline code (`) — order matters: ** before *
+    final regex = RegExp(r'(\*\*|\*|`)(.*?)\1');
     int lastEnd = 0;
 
     for (final match in regex.allMatches(text)) {
@@ -99,6 +100,17 @@ class _PlainTextBlock extends StatelessWidget {
               fontSize: 14,
               color: scheme.onSurface,
               fontWeight: FontWeight.bold,
+            ),
+          ),
+        );
+      } else if (delimiter == '*') {
+        spans.add(
+          TextSpan(
+            text: content,
+            style: TextStyle(
+              fontSize: 14,
+              color: scheme.onSurface,
+              fontStyle: FontStyle.italic,
             ),
           ),
         );
