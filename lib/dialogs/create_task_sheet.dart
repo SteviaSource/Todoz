@@ -38,11 +38,13 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
   final _formKey = GlobalKey<FormState>();
   final _titleCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  final _newSpaceCtrl = TextEditingController();
   DateTime? _due;
   bool _dueHasTime = false;
   TodoPriority _priority = TodoPriority.none;
   String _space = 'Private';
   bool _saving = false;
+  bool _showNewSpaceInput = false;
 
   @override
   void initState() {
@@ -62,6 +64,7 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
   void dispose() {
     _titleCtrl.dispose();
     _notesCtrl.dispose();
+    _newSpaceCtrl.dispose();
     super.dispose();
   }
 
@@ -209,16 +212,69 @@ class _CreateTaskSheetState extends State<_CreateTaskSheet> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: widget.repo.spaces.map((s) {
-                  return _PillChip(
-                    label: s,
-                    selected: s == _space,
-                    badgeColor: AppColors.primary,
-                    badgeTextColor: Colors.white,
-                    onSelected: () => setState(() => _space = s),
-                  );
-                }).toList(),
+                children: [
+                  for (final s in widget.repo.spaces)
+                    _PillChip(
+                      label: s,
+                      selected: s == _space,
+                      badgeColor: AppColors.primary,
+                      badgeTextColor: Colors.white,
+                      onSelected: () => setState(() {
+                        _space = s;
+                        _showNewSpaceInput = false;
+                      }),
+                    ),
+                  _PillChip(
+                    label: '+ New',
+                    selected: _showNewSpaceInput,
+                    badgeColor: AppColors.accent,
+                    badgeTextColor: Colors.black87,
+                    onSelected: () => setState(() => _showNewSpaceInput = true),
+                  ),
+                ],
               ),
+              if (_showNewSpaceInput) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _newSpaceCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Category name',
+                        ),
+                        onSubmitted: (v) {
+                          final name = v.trim();
+                          if (name.isNotEmpty) {
+                            setState(() {
+                              _space = name;
+                              _showNewSpaceInput = false;
+                            });
+                            widget.repo.addSpace(name);
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                      onPressed: () {
+                        final name = _newSpaceCtrl.text.trim();
+                        if (name.isNotEmpty) {
+                          setState(() {
+                            _space = name;
+                            _showNewSpaceInput = false;
+                          });
+                          widget.repo.addSpace(name);
+                        }
+                      },
+                      child: const Text('Add'),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 14),
               Row(
                 children: [

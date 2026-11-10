@@ -26,43 +26,23 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> {
   final _searchCtrl = TextEditingController();
   String _query = '';
   Timer? _debounce;
-
-  late final TabController _tabs;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(length: widget.repo.spaces.length, vsync: this);
-    _tabs.addListener(_onTabChanged);
-  }
+  int _tabIndex = 0;
 
   @override
   void dispose() {
-    _tabs.dispose();
     _searchCtrl.dispose();
     _debounce?.cancel();
     super.dispose();
   }
 
-  void _onTabChanged() {
-    if (_tabs.indexIsChanging) {
+  void _onTabChanged(int index) {
+    if (_tabIndex != index) {
       AppFeedback.selection();
-    }
-    setState(() {});
-  }
-
-  @override
-  void didUpdateWidget(covariant HomeScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Keep the tab bar length in sync when new spaces are registered.
-    if (oldWidget.repo.spaces.length != widget.repo.spaces.length) {
-      _tabs.dispose();
-      _tabs = TabController(length: widget.repo.spaces.length, vsync: this);
-      _tabs.addListener(_onTabChanged);
+      setState(() => _tabIndex = index);
     }
   }
 
@@ -76,9 +56,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   /// Todos for the currently selected space, filtered by the search query
   /// and sorted for display (priority first, then due date/time, open
   /// tasks above completed ones).
-  List<Todo> _filtered() {
+  List<Todo> _filtered(List<String> spaces) {
     final q = _query.trim().toLowerCase();
-    final space = widget.repo.spaces[_tabs.index];
+    final clampedIndex = _tabIndex.clamp(0, spaces.length - 1);
+    final space = spaces[clampedIndex];
     var todos = widget.repo.todos
         .where((t) => t.space == space)
         .toList();
@@ -145,87 +126,31 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         ],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TabBar(
-                controller: _tabs,
-                tabs: [
-                  for (final s in widget.repo.spaces) Tab(text: s),
-                ],
-              ),
-              TextField(
-                controller: _searchCtrl,
-                onChanged: _onSearchChanged,
-                decoration: InputDecoration(
-                  hintText: 'Try to find task....',
-                  prefixIcon: const Icon(Icons.search,
-                      size: 20, color: AppColors.muted),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _query = '');
-                          },
-                        ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: widget.repo,
-                  builder: (context, _) {
-                    final error = widget.repo.lastError;
-                    if (error != null) {
-                      return _AccessError(
-                        error: error,
-                        onRetry: widget.repo.reload,
-                        onSwitchVault: widget.onSwitchVault,
-                      );
-                    }
-                    final items = _filtered();
-                    final inSpace =
-                        widget.repo.todos.where((t) => t.space == widget.repo.spaces[_tabs.index]).isNotEmpty;
-                    if (inSpace) {
-                      if (items.isEmpty) {
-                        return Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              'No tasks match “$_query”.',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: AppColors.muted),
-                            ),
-                          ),
-                        );
-                      }
-                      // Optimized builder for smooth scrolling and performance
-                      return ListView.builder(
-                        padding: EdgeInsets.zero,
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final item = items[index];
-                          return RepaintBoundary(
-                            child: TaskCard(
-                              todo: item,
-                              onToggle: () => widget.repo.toggle(item),
-                              onDelete: () => _confirmDelete(item),
-                              onTap: () => _showTaskDetail(item),
-                            ),
-                          );
-                        },
-                      );
-                    }
-                    return _EmptyState(onAdd: _openCreate);
-                  },
-                ),
-              ),
-            ],
-          ),
+        child: ListenableBuilder(
+          listenable: widget.repo,
+          builder: (context, _) {
+            final spaces = widget.repo.spaces;
+            // Clamp index if spaces changed (e.g. removal dropped count)
+            if (_tabIndex >= spaces.length) {
+              _tabIndex = spaces.length - 1;
+            }
+            return _TabbedBody(
+              spaces: spaces,
+              tabIndex: _tabIndex,
+              onTabChanged: _onTabChanged,
+              searchCtrl: _searchCtrl,
+              onSearchChanged: _onSearchChanged,
+              query: _query,
+              repo: widget.repo,
+              onRetry: widget.repo.reload,
+              onSwitchVault: widget.onSwitchVault,
+              filtered: _filtered(spaces),
+              onToggle: (todo) => widget.repo.toggle(todo),
+              onDelete: _confirmDelete,
+              onTap: _showTaskDetail,
+              onAdd: _openCreate,
+            );
+          },
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -254,44 +179,439 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void _showVaultDialog() {
     showDialog<void>(
       context: context,
+      builder: (ctx) => _VaultDialog(
+        repo: widget.repo,
+        vaultPath: widget.vaultPath,
+        onSwitchVault: widget.onSwitchVault,
+      ),
+    );
+  }
+}
+
+/// Owns the TabController so it rebuilds with the correct length whenever
+/// the spaces list changes (e.g. after adding or removing a category).
+class _TabbedBody extends StatefulWidget {
+  const _TabbedBody({
+    required this.spaces,
+    required this.tabIndex,
+    required this.onTabChanged,
+    required this.searchCtrl,
+    required this.onSearchChanged,
+    required this.query,
+    required this.repo,
+    required this.onRetry,
+    required this.onSwitchVault,
+    required this.filtered,
+    required this.onToggle,
+    required this.onDelete,
+    required this.onTap,
+    required this.onAdd,
+  });
+
+  final List<String> spaces;
+  final int tabIndex;
+  final ValueChanged<int> onTabChanged;
+  final TextEditingController searchCtrl;
+  final ValueChanged<String> onSearchChanged;
+  final String query;
+  final VaultRepository repo;
+  final VoidCallback onRetry;
+  final VoidCallback onSwitchVault;
+  final List<Todo> filtered;
+  final ValueChanged<Todo> onToggle;
+  final ValueChanged<Todo> onDelete;
+  final ValueChanged<Todo> onTap;
+  final VoidCallback onAdd;
+
+  @override
+  State<_TabbedBody> createState() => _TabbedBodyState();
+}
+
+class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin {
+  late TabController _tabs;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: widget.spaces.length, initialIndex: widget.tabIndex, vsync: this);
+    _tabs.addListener(_onTabTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TabbedBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.spaces.length != widget.spaces.length) {
+      _tabs.dispose();
+      final index = widget.tabIndex.clamp(0, widget.spaces.length - 1);
+      _tabs = TabController(length: widget.spaces.length, initialIndex: index, vsync: this);
+      _tabs.addListener(_onTabTick);
+    } else if (oldWidget.tabIndex != widget.tabIndex) {
+      _tabs.index = widget.tabIndex;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _onTabTick() {
+    if (_tabs.indexIsChanging || _tabs.index != widget.tabIndex) {
+      widget.onTabChanged(_tabs.index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TabBar(
+            controller: _tabs,
+            tabs: [
+              for (final s in widget.spaces) Tab(text: s),
+            ],
+          ),
+          TextField(
+            controller: widget.searchCtrl,
+            onChanged: widget.onSearchChanged,
+            decoration: InputDecoration(
+              hintText: 'Try to find task....',
+              prefixIcon: const Icon(Icons.search,
+                  size: 20, color: AppColors.muted),
+              suffixIcon: widget.query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () {
+                        widget.searchCtrl.clear();
+                        widget.onSearchChanged('');
+                      },
+                    ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: _buildList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildList() {
+    final error = widget.repo.lastError;
+    if (error != null) {
+      return _AccessError(
+        error: error,
+        onRetry: widget.onRetry,
+        onSwitchVault: widget.onSwitchVault,
+      );
+    }
+    final items = widget.filtered;
+    final space = widget.spaces[_tabs.index];
+    final inSpace = widget.repo.todos.where((t) => t.space == space).isNotEmpty;
+    if (inSpace) {
+      if (items.isEmpty) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'No tasks match "${widget.query}".',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.muted),
+            ),
+          ),
+        );
+      }
+      return ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final item = items[index];
+          return RepaintBoundary(
+            child: TaskCard(
+              todo: item,
+              onToggle: () => widget.onToggle(item),
+              onDelete: () => widget.onDelete(item),
+              onTap: () => widget.onTap(item),
+            ),
+          );
+        },
+      );
+    }
+    return _EmptyState(onAdd: widget.onAdd);
+  }
+}
+
+class _VaultDialog extends StatelessWidget {
+  const _VaultDialog({
+    required this.repo,
+    required this.vaultPath,
+    required this.onSwitchVault,
+  });
+
+  final VaultRepository repo;
+  final String vaultPath;
+  final VoidCallback onSwitchVault;
+
+  void _showManageSpaces(BuildContext ctx) {
+    showDialog<void>(
+      context: ctx,
+      builder: (dialogCtx) => _ManageSpacesDialog(repo: repo),
+    ).then((_) {
+      if (ctx.mounted) Navigator.pop(ctx);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.card,
+      title: const Row(
+        children: [
+          Icon(Icons.folder_open, color: AppColors.accent),
+          SizedBox(width: 10),
+          Expanded(child: Text('Obsidian vault')),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            vaultPath,
+            style: const TextStyle(color: AppColors.textSoft, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Tasks are stored as Markdown notes in the Todoz folder '
+            'inside this vault. Edit them in Obsidian, sync the vault to '
+            'another device, and TODOZ will pick them up automatically.',
+            style: TextStyle(color: AppColors.textSoft, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => _showManageSpaces(context),
+            icon: const Icon(Icons.category_outlined, size: 18),
+            label: const Text('Manage categories'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+          onPressed: () {
+            Navigator.pop(context);
+            onSwitchVault();
+          },
+          child: const Text('Switch vault'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ManageSpacesDialog extends StatefulWidget {
+  const _ManageSpacesDialog({required this.repo});
+
+  final VaultRepository repo;
+
+  @override
+  State<_ManageSpacesDialog> createState() => _ManageSpacesDialogState();
+}
+
+class _ManageSpacesDialogState extends State<_ManageSpacesDialog> {
+  final _ctrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _addSpace() {
+    final name = _ctrl.text.trim();
+    if (name.isEmpty) return;
+    if (widget.repo.spaces.contains(name)) {
+      setState(() => _error = '“$name” already exists.');
+      return;
+    }
+    setState(() => _error = null);
+    widget.repo.addSpace(name);
+    _ctrl.clear();
+  }
+
+  Future<void> _confirmRemove(String space) async {
+    final ok = await showDialog<bool>(
+      context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.card,
-        title: const Row(
-          children: [
-            Icon(Icons.folder_open, color: AppColors.accent),
-            SizedBox(width: 10),
-            Expanded(child: Text('Obsidian vault')),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.vaultPath,
-              style: const TextStyle(color: AppColors.textSoft, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Tasks are stored as Markdown notes in the Todoz folder '
-              'inside this vault. Edit them in Obsidian, sync the vault to '
-              'another device, and TODOZ will pick them up automatically.',
-              style: TextStyle(color: AppColors.textSoft, height: 1.5),
-            ),
-          ],
-        ),
+        title: const Text('Remove category?'),
+        content: Text('“$space” will be removed. Tasks in this category will remain unchanged.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () {
-              Navigator.pop(ctx);
-              widget.onSwitchVault();
-            },
-            child: const Text('Switch vault'),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade400),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      final removed = widget.repo.removeSpace(space);
+      if (!removed && mounted) {
+        setState(() => _error = 'Cannot remove “$space” — it has tasks assigned.');
+      } else if (mounted) {
+        setState(() => _error = null);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.card,
+      title: const Row(
+        children: [
+          Icon(Icons.category, color: AppColors.accent),
+          SizedBox(width: 10),
+          Expanded(child: Text('Manage categories')),
+        ],
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.orange, fontSize: 13),
+                ),
+              ),
+            ListenableBuilder(
+              listenable: widget.repo,
+              builder: (context, _) {
+                final spaces = widget.repo.spaces;
+                final hasTodos = <String, bool>{
+                  for (final s in spaces) s: widget.repo.spaceHasTodos(s),
+                };
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final s in spaces) ...[
+                      _SpaceItem(
+                        name: s,
+                        hasTodos: hasTodos[s] ?? false,
+                        onRemove: () => _confirmRemove(s),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Add new category',
+              style: TextStyle(color: AppColors.textSoft, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _ctrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      hintText: 'Category name',
+                    ),
+                    onSubmitted: (_) => _addSpace(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                  onPressed: _addSpace,
+                  child: const Text('Add'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SpaceItem extends StatelessWidget {
+  const _SpaceItem({
+    required this.name,
+    required this.hasTodos,
+    required this.onRemove,
+  });
+
+  final String name;
+  final bool hasTodos;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.folder_outlined,
+            size: 18,
+            color: hasTodos ? AppColors.accent : AppColors.muted,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              name,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppColors.text,
+              ),
+            ),
+          ),
+          if (hasTodos)
+            const Text(
+              'Has tasks',
+              style: TextStyle(color: AppColors.muted, fontSize: 11),
+            ),
+          IconButton(
+            onPressed: onRemove,
+            icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade400),
+            tooltip: 'Remove',
           ),
         ],
       ),

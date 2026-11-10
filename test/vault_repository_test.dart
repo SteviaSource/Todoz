@@ -92,4 +92,57 @@ void main() {
     expect(repo.todos.single.body, contains('electric bill'));
     repo.dispose();
   });
+
+  test('spaces are discovered from todos on reload', () async {
+    final repo = await VaultRepository.connect(tmp.path);
+    await repo.create(title: 'Work task', space: 'Work');
+    await repo.create(title: 'Gym task', space: 'Fitness');
+    expect(repo.spaces, containsAll(['Private', 'Work', 'Fitness']));
+    repo.dispose();
+  });
+
+  test('spaces discovered from disk on fresh connect', () async {
+    final repo = await VaultRepository.connect(tmp.path);
+    await repo.create(title: 'Design review', space: 'Design');
+    repo.dispose();
+
+    // Fresh connect should discover the 'Design' space from disk.
+    final repo2 = await VaultRepository.connect(tmp.path);
+    expect(repo2.spaces, containsAll(['Private', 'Design']));
+    repo2.dispose();
+  });
+
+  test('addSpace registers a new space', () async {
+    final repo = await VaultRepository.connect(tmp.path);
+    expect(repo.spaces, isNot(contains('Marketing')));
+    repo.addSpace('Marketing');
+    expect(repo.spaces, contains('Marketing'));
+    repo.dispose();
+  });
+
+  test('removeSpace removes a space with no todos', () async {
+    final repo = await VaultRepository.connect(tmp.path);
+    repo.addSpace('Temp');
+    expect(repo.spaces, contains('Temp'));
+    expect(repo.removeSpace('Temp'), isTrue);
+    expect(repo.spaces, isNot(contains('Temp')));
+    repo.dispose();
+  });
+
+  test('removeSpace refuses to remove a space with todos', () async {
+    final repo = await VaultRepository.connect(tmp.path);
+    await repo.create(title: 'Important', space: 'Work');
+    expect(repo.spaces, contains('Work'));
+    expect(repo.removeSpace('Work'), isFalse);
+    expect(repo.spaces, contains('Work'));
+    repo.dispose();
+  });
+
+  test('spaceHasTodos reports correctly', () async {
+    final repo = await VaultRepository.connect(tmp.path);
+    await repo.create(title: 'Work task', space: 'Work');
+    expect(repo.spaceHasTodos('Work'), isTrue);
+    expect(repo.spaceHasTodos('Private'), isFalse);
+    repo.dispose();
+  });
 }

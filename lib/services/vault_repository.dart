@@ -30,7 +30,7 @@ class VaultRepository extends ChangeNotifier {
   String _lastSnapshot = '';
 
   /// The spaces (e.g. `Private`, `Work`) todos can be filed under.
-  final Set<String> _spaces = {'Private', 'Work'};
+  final Set<String> _spaces = {'Private'};
 
   List<Todo> get todos => List.unmodifiable(_todos);
 
@@ -103,6 +103,7 @@ class VaultRepository extends ChangeNotifier {
     _todos = list;
     _lastError = error;
     if (snapshot.isNotEmpty) _lastSnapshot = snapshot;
+    _discoverSpaces(list);
     notifyListeners();
   }
 
@@ -117,12 +118,39 @@ class VaultRepository extends ChangeNotifier {
     }
   }
 
+  /// Discovers all unique spaces from the loaded todos and adds them to the set.
+  void _discoverSpaces(List<Todo> todos) {
+    for (final todo in todos) {
+      if (todo.space.isNotEmpty) {
+        _spaces.add(todo.space);
+      }
+    }
+  }
+
   /// Registers a new todo space (e.g. when a task is filed under one).
   void addSpace(String space) {
     final normalized = space.trim();
     if (normalized.isEmpty) return;
-    _spaces.add(normalized);
-    notifyListeners();
+    if (_spaces.add(normalized)) {
+      notifyListeners();
+    }
+  }
+
+  /// Removes a space if no todos are assigned to it.
+  /// Returns `true` if the space was removed, `false` if it had todos assigned.
+  bool removeSpace(String space) {
+    final hasTodos = _todos.any((t) => t.space == space);
+    if (hasTodos) return false;
+    if (_spaces.remove(space)) {
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Checks whether any todos are assigned to the given space.
+  bool spaceHasTodos(String space) {
+    return _todos.any((t) => t.space == space);
   }
 
   // ------------------------------------------------------------ mutations
@@ -148,6 +176,9 @@ class VaultRepository extends ChangeNotifier {
       created: now,
       updated: now,
     );
+    if (todo.space.isNotEmpty) {
+      _spaces.add(todo.space);
+    }
     _todos = [todo, ..._todos];
     notifyListeners();
     try {
@@ -163,6 +194,9 @@ class VaultRepository extends ChangeNotifier {
 
   Future<void> save(Todo todo) async {
     final updated = todo.copyWith(updated: DateTime.now());
+    if (updated.space.isNotEmpty) {
+      _spaces.add(updated.space);
+    }
     _todos = [
       for (final t in _todos) if (t.id == todo.id) updated else t,
     ];
