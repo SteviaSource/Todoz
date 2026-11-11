@@ -28,14 +28,13 @@ testWidgets('boots straight to the todo list for an existing vault',
     );
 
     SharedPreferences.setMockInitialValues({'vault_path': vault.path});
-    
+
     // Run real async file I/O and app boot inside runAsync
     await tester.runAsync(() async {
       await tester.pumpWidget(const TodozApp());
       await Future.delayed(const Duration(milliseconds: 200));
     });
-    
-    // Re-render widget tree with loaded state
+
     await tester.pump();
 
     expect(find.text('Seeded task'), findsOneWidget);

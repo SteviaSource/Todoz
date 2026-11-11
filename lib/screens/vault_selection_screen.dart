@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../services/app_feedback.dart';
 import '../services/vault_backend.dart';
 
 enum VaultStatus { idle, picked, confirmed }
@@ -17,8 +20,9 @@ class VaultSelectionScreen extends StatefulWidget {
   const VaultSelectionScreen({super.key, required this.onConfirmed});
 
   /// Called with the chosen vault reference (path, or `content://` URI on
-  /// Android) once setup is done.
-  final void Function(String vaultPath) onConfirmed;
+  /// Android) once setup is done. Returns a future that completes when the
+  /// repo is connected and ready.
+  final Future<void> Function(String vaultPath) onConfirmed;
 
   @override
   State<VaultSelectionScreen> createState() => _VaultSelectionScreenState();
@@ -75,6 +79,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
     await backend.ensureTodosDir();
 
     if (!mounted) return;
+    AppFeedback.medium();
     setState(() {
       _pickedPath = backend.description;
       _looksLikeObsidian = looksLikeObsidian;
@@ -111,12 +116,36 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
     await Directory('$path/Todoz/todos').create(recursive: true);
 
     if (!mounted) return;
+    AppFeedback.medium();
     setState(() {
       _pickedPath = path;
       _looksLikeObsidian = looksLikeObsidian;
       _status = VaultStatus.confirmed;
       _working = false;
     });
+  }
+
+  /// Play a dramatic full-screen animation while the vault connects in the
+  /// background. The animation pops only after the repo is ready, so the home
+  /// screen appears immediately with no black screen.
+  Future<void> _showEntranceAnimation(BuildContext context) async {
+    AppFeedback.heartbeat();
+    if (!mounted) return;
+
+    // Start the vault connection immediately — it runs in the background while
+    // the animation plays. The animation waits for the connection to complete
+    // (with a minimum 4-second duration) before popping.
+    final connectFuture = widget.onConfirmed(_pickedPath!);
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => _EntranceAnimation(
+          onBeat: () => AppFeedback.heartbeat(),
+          connectFuture: connectFuture,
+        ),
+      ),
+    );
   }
 
   Future<bool?> _confirmNotObsidian(String path) {
@@ -170,7 +199,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'Your todos are plain Markdown',
+                          'Connect your Obsidian vault',
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium
@@ -178,10 +207,10 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Pick the Obsidian vault they should live in. TODOZ '
-                          'stores every task as a .md note in a Todoz folder, '
-                          'so your tasks stay editable in Obsidian and travel '
-                          'with the vault to any device.',
+                          'TODOZ stores every task as a Markdown note — no '
+                          'server, no sync account. Pick any folder (Obsidian '
+                          'vault or just a regular folder) to get started, and '
+                          'your tasks will travel with it to any device.',
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
                             height: 1.5,
@@ -229,20 +258,18 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
                   FilledButton(
                     onPressed: _status == VaultStatus.confirmed &&
                             _pickedPath != null
-                        ? () => widget.onConfirmed(_pickedPath!)
+                        ? () => _showEntranceAnimation(context)
                         : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: scheme.secondary,
                       foregroundColor: scheme.onSecondary,
-                      minimumSize: const Size.fromHeight(52),
+                      minimumSize: const Size(120, 52),
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(26),
                       ),
                     ),
-                    child: const Text(
-                      'Open TODOZ',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                    ),
+                    child: const Icon(Icons.arrow_forward_rounded, size: 28),
                   ),
                   const SizedBox(height: 24),
                 ],
@@ -267,11 +294,18 @@ class _Brand extends StatelessWidget {
           width: 72,
           height: 72,
           decoration: BoxDecoration(
-            color: scheme.primary,
-            shape: BoxShape.circle,
-            border: Border.all(color: scheme.surface, width: 6),
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.3), width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF9B60F7).withValues(alpha: 0.4),
+                blurRadius: 16,
+                spreadRadius: 4,
+              ),
+            ],
           ),
-          child: Icon(Icons.checklist_rtl, size: 36, color: scheme.onPrimary),
+          child: Icon(Icons.check_rounded, size: 40, color: Colors.white),
         ),
         const SizedBox(height: 16),
         Text(
@@ -329,6 +363,205 @@ class _StatusPanel extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Full-screen entrance animation: checkmark beats like a heartbeat.
+/// Waits for [connectFuture] (vault connection + showcase notes) to complete,
+/// then pops — revealing the home screen immediately with no black screen.
+class _EntranceAnimation extends StatefulWidget {
+  const _EntranceAnimation({
+    required this.onBeat,
+    required this.connectFuture,
+  });
+
+  /// Called on each heartbeat cycle for haptic feedback.
+  final VoidCallback onBeat;
+
+  /// The vault connection future started before the animation.
+  final Future<void> connectFuture;
+
+  @override
+  State<_EntranceAnimation> createState() => _EntranceAnimationState();
+}
+
+class _EntranceAnimationState extends State<_EntranceAnimation>
+    with TickerProviderStateMixin {
+  late final AnimationController _beatController;
+  Timer? _heartbeatTimer;
+  bool _isDisposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _beatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+
+    // Heartbeat vibration synced to the beat controller
+    widget.onBeat();
+    _heartbeatTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      if (mounted && !_isDisposed) widget.onBeat();
+    });
+
+    // Wait for the vault connection to complete, then pop.
+    // If the connection finishes before the animation's minimum duration
+    // (4 seconds), we still wait so the animation plays fully.
+    // If it takes longer, we wait for it — no black screen.
+    widget.connectFuture.whenComplete(() {
+      if (!mounted || _isDisposed) return;
+      // Ensure at least 4 seconds of animation have played
+      const minDuration = Duration(seconds: 4);
+      final elapsed = DateTime.now().difference(_startTime);
+      if (elapsed < minDuration) {
+        Future.delayed(minDuration - elapsed, () {
+          _finish();
+        });
+      } else {
+        _finish();
+      }
+    });
+
+    _beatController.repeat();
+  }
+
+  /// Tracks when the animation started to enforce minimum duration.
+  DateTime get _startTime => _startTimeValue ??= DateTime.now();
+  DateTime? _startTimeValue;
+
+  void _finish() {
+    if (!mounted || _isDisposed) return;
+    _safeDispose();
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
+
+  void _safeDispose() {
+    if (!_isDisposed) {
+      _isDisposed = true;
+      _heartbeatTimer?.cancel();
+      _beatController.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _safeDispose();
+    super.dispose();
+  }
+
+  /// Compute heartbeat scale: strong beat, small beat, rest
+  /// Matches AppFeedback.heartbeat() timing: heavy impact, 180ms later medium impact
+  double _getBeatScale(double t) {
+    // t is 0.0-1.0 over 1200ms
+    // Strong beat (lub): 0-8% → scale up to 1.35 (matches heavy impact)
+    // Small beat (dub): 15-23% → scale up to 1.20 (matches medium impact at ~180ms)
+    // Rest: 23-100% → back to 1.0
+    if (t < 0.08) {
+      return 1.0 + 0.35 * (t / 0.08);
+    } else if (t < 0.15) {
+      return 1.35 - 0.35 * ((t - 0.08) / 0.07);
+    } else if (t < 0.20) {
+      return 1.0 + 0.20 * ((t - 0.15) / 0.05);
+    } else if (t < 0.25) {
+      return 1.20 - 0.20 * ((t - 0.20) / 0.05);
+    } else {
+      return 1.0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: Container(
+        color: scheme.surface,
+        child: Center(
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // Heartbeat ripple rings
+              AnimatedBuilder(
+                animation: _beatController,
+                builder: (context, child) {
+                  final beatPhase = _beatController.value;
+                  final scale = _getBeatScale(beatPhase);
+                  final rippleSize = 180 + (scale - 1.0) * 200;
+                  return Container(
+                    width: rippleSize,
+                    height: rippleSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF9B60F7).withValues(
+                          alpha: 0.4 * (1.0 - beatPhase * 0.5),
+                        ),
+                        width: 2,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              // Second ripple ring with delay
+              AnimatedBuilder(
+                animation: _beatController,
+                builder: (context, child) {
+                  final beatPhase = _beatController.value;
+                  final scale = _getBeatScale(math.max(0.0, beatPhase - 0.05));
+                  final rippleSize = 220 + (scale - 1.0) * 250;
+                  return Container(
+                    width: rippleSize,
+                    height: rippleSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const RadialGradient(
+                        colors: [
+                          Color(0x269B60F7),
+                          Color(0x009B60F7),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              // Checkmark icon with heartbeat scale
+              AnimatedBuilder(
+                animation: _beatController,
+                builder: (context, child) {
+                  final beatPhase = _beatController.value;
+                  final scale = _getBeatScale(beatPhase);
+                  return Transform.scale(
+                    scale: scale,
+                    child: Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.3),
+                          width: 1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF9B60F7).withValues(alpha: 0.6),
+                            blurRadius: 30 + (scale - 1.0) * 40,
+                            spreadRadius: 8 + (scale - 1.0) * 16,
+                          ),
+                        ],
+                      ),
+                      child: Icon(Icons.check_rounded, size: 64, color: Colors.white),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

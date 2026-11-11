@@ -47,7 +47,17 @@ class MarkdownBody extends StatelessWidget {
         children.add(CodeBlockWidget(code: code, language: language));
         children.add(const SizedBox(height: 4));
       } else {
-        plainBuffer.add(lines[i]);
+        final headingMatch = RegExp(r'^(#{1,6})\s+(.*)').firstMatch(lines[i]);
+        if (headingMatch != null) {
+          flushPlain();
+          final level = headingMatch.group(1)!.length;
+          final content = headingMatch.group(2)!;
+          children.add(SizedBox(height: level <= 2 ? 12 : 8));
+          children.add(HeadingBlock(level: level, text: content));
+          children.add(SizedBox(height: level <= 2 ? 8 : 4));
+        } else {
+          plainBuffer.add(lines[i]);
+        }
         i++;
       }
     }
@@ -62,6 +72,41 @@ class MarkdownBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: children,
     );
+  }
+}
+
+/// A heading block with size and weight based on the heading level.
+class HeadingBlock extends StatelessWidget {
+  const HeadingBlock({super.key, required this.level, required this.text});
+
+  final int level;
+  final String text;
+
+  TextStyle _styleForLevel(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final base = TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold);
+
+    switch (level) {
+      case 1:
+        return base.copyWith(fontSize: 28, height: 1.3);
+      case 2:
+        return base.copyWith(fontSize: 24, height: 1.3);
+      case 3:
+        return base.copyWith(fontSize: 20, height: 1.3);
+      case 4:
+        return base.copyWith(fontSize: 18, height: 1.3);
+      case 5:
+        return base.copyWith(fontSize: 16, height: 1.3);
+      case 6:
+        return base.copyWith(fontSize: 14, height: 1.3, color: scheme.onSurfaceVariant);
+      default:
+        return base;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(text, style: _styleForLevel(context));
   }
 }
 
@@ -142,6 +187,105 @@ class _PlainTextBlock extends StatelessWidget {
 
     return RichText(
       text: TextSpan(children: spans),
+    );
+  }
+}
+
+/// A single-line markdown preview that renders inline formatting (bold, italic,
+/// inline code) and strips heading/code block syntax for compact displays like
+/// task card body previews.
+class MarkdownBodyPreview extends StatelessWidget {
+  const MarkdownBodyPreview({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Take the first non-empty line and strip heading/code block markers
+    String line = '';
+    for (final l in text.split('\n')) {
+      final trimmed = l.trim();
+      if (trimmed.isNotEmpty) {
+        line = trimmed;
+        break;
+      }
+    }
+    // Strip heading markers (e.g. "### Hello" → "Hello")
+    line = line.replaceFirst(RegExp(r'^#{1,6}\s+'), '');
+    // Strip code block fences
+    line = line.replaceFirst(RegExp(r'^```\w*\s*'), '');
+    // Strip trailing fences
+    line = line.replaceAll(RegExp(r'\s*```\s*$'), '');
+
+    final spans = <InlineSpan>[];
+    final regex = RegExp(r'(\*\*|\*|`)(.*?)\1');
+    int lastEnd = 0;
+
+    for (final match in regex.allMatches(line)) {
+      if (match.start > lastEnd) {
+        spans.add(
+          TextSpan(
+            text: line.substring(lastEnd, match.start),
+            style: const TextStyle(fontSize: 12.5),
+          ),
+        );
+      }
+
+      final delimiter = match.group(1)!;
+      final content = match.group(2)!;
+
+      if (delimiter == '**') {
+        spans.add(
+          TextSpan(
+            text: content,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        );
+      } else if (delimiter == '*') {
+        spans.add(
+          TextSpan(
+            text: content,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        );
+      } else if (delimiter == '`') {
+        spans.add(
+          TextSpan(
+            text: content,
+            style: TextStyle(
+              fontSize: 12,
+              fontFamily: 'monospace',
+            ),
+          ),
+        );
+      }
+
+      lastEnd = match.end;
+    }
+
+    if (lastEnd < line.length) {
+      spans.add(
+        TextSpan(
+          text: line.substring(lastEnd),
+          style: const TextStyle(fontSize: 12.5),
+        ),
+      );
+    }
+
+    return RichText(
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        style: TextStyle(color: scheme.onSurfaceVariant),
+        children: spans,
+      ),
     );
   }
 }

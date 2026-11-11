@@ -20,7 +20,7 @@ class HomeScreen extends StatefulWidget {
     this.onColorChanged,
   });
 
-  final VaultRepository repo;
+  final VaultRepository? repo;
   final String vaultPath;
   final VoidCallback onSwitchVault;
   final VoidCallback? onColorChanged;
@@ -85,10 +85,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Complete all selected tasks
   Future<void> _completeSelected(List<Todo> todos) async {
+    if (widget.repo == null) return;
     final selected = todos.where((t) => _selectedIds.contains(t.id)).toList();
     for (final t in selected) {
       if (!t.completed) {
-        await widget.repo.toggle(t);
+        await widget.repo!.toggle(t);
       }
     }
     _deselectAll();
@@ -96,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Delete all selected tasks (with confirmation)
   Future<void> _deleteSelected(List<Todo> todos) async {
+    if (widget.repo == null) return;
     final selected = todos.where((t) => _selectedIds.contains(t.id)).toList();
     final ok = await showDialog<bool>(
       context: context,
@@ -120,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (ok != true) return;
 
     for (final t in selected) {
-      await widget.repo.delete(t);
+      await widget.repo!.delete(t);
     }
 
     if (!mounted) return;
@@ -153,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final q = _query.trim().toLowerCase();
     final clampedIndex = _tabIndex.clamp(0, spaces.length - 1);
     final space = spaces[clampedIndex];
-    var todos = widget.repo.todos
+    var todos = widget.repo!.todos
         .where((t) => t.space == space)
         .toList();
     final matches = todos
@@ -203,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (ok != true) {
       return false; // Cancelled — keep the Dismissible in the tree
     }
-    await widget.repo.delete(t);
+    await widget.repo!.delete(t);
     if (!mounted) return false;
     // Show undo SnackBar after the item is deleted and the Dismissible is gone
     ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? snackbarCtrl;
@@ -235,8 +237,8 @@ class _HomeScreenState extends State<HomeScreen> {
             // Run restore in the background so the UI stays responsive
             unawaited(
               Future.microtask(() async {
-                await widget.repo.save(t);
-                await widget.repo.reload();
+                await widget.repo!.save(t);
+                await widget.repo!.reload();
               }),
             );
           },
@@ -252,6 +254,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Repo still loading — show a brief loading state
+    if (widget.repo == null) {
+      return Scaffold(
+        appBar: AppBar(
+          titleSpacing: 16,
+          title: const Text('TODOZ'),
+        ),
+        body: const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
     return PopScope(
       canPop: !_multiSelectMode,
       onPopInvokedWithResult: (didPop, _) {
@@ -274,9 +289,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         body: SafeArea(
           child: ListenableBuilder(
-            listenable: widget.repo,
+            listenable: widget.repo!,
             builder: (context, _) {
-              final spaces = widget.repo.spaces;
+              final spaces = widget.repo!.spaces;
               // Clamp index if spaces changed (e.g. removal dropped count)
               if (_tabIndex >= spaces.length) {
                 _tabIndex = spaces.length - 1;
@@ -289,11 +304,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 searchCtrl: _searchCtrl,
                 onSearchChanged: _onSearchChanged,
                 query: _query,
-                repo: widget.repo,
-                onRetry: widget.repo.reload,
+                repo: widget.repo!,
+                onRetry: widget.repo!.reload,
                 onSwitchVault: widget.onSwitchVault,
                 filtered: filtered,
-                onToggle: (todo) => widget.repo.toggle(todo),
+                onToggle: (todo) => widget.repo!.toggle(todo),
                 onDelete: _confirmDelete,
                 onTap: _showTaskDetail,
                 onAdd: _openCreate,
@@ -308,11 +323,11 @@ class _HomeScreenState extends State<HomeScreen> {
         bottomSheet: _multiSelectMode
             ? _MultiSelectToolbar(
                 selectedCount: _selectedIds.length,
-                totalCount: widget.repo.todos.length,
-                onSelectAll: () => _selectAll(widget.repo.todos),
+                totalCount: widget.repo!.todos.length,
+                onSelectAll: () => _selectAll(widget.repo!.todos),
                 onDeselectAll: _deselectAll,
-                onCompleteSelected: () => _completeSelected(widget.repo.todos),
-                onDeleteSelected: () => _deleteSelected(widget.repo.todos),
+                onCompleteSelected: () => _completeSelected(widget.repo!.todos),
+                onDeleteSelected: () => _deleteSelected(widget.repo!.todos),
               )
             : null,
         floatingActionButton: _multiSelectMode
@@ -331,19 +346,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showTaskDetail(Todo todo) {
-    showTaskDetailSheet(context, widget.repo, todo);
+    if (widget.repo == null) return;
+    showTaskDetailSheet(context, widget.repo!, todo);
   }
 
   void _openCreate() {
+    if (widget.repo == null) return;
     AppFeedback.light();
-    showCreateTaskSheet(context, widget.repo);
+    showCreateTaskSheet(context, widget.repo!);
   }
 
   void _showVaultDialog() {
+    if (widget.repo == null) return;
     showDialog<void>(
       context: context,
       builder: (ctx) => _VaultDialog(
-        repo: widget.repo,
+        repo: widget.repo!,
         vaultPath: widget.vaultPath,
         onSwitchVault: widget.onSwitchVault,
         onColorChanged: widget.onColorChanged,
@@ -925,19 +943,19 @@ class _EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 88,
-              height: 88,
+              width: 72,
+              height: 72,
               decoration: BoxDecoration(
                 color: scheme.primaryContainer.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.checklist_rounded,
-                size: 40,
+                size: 32,
                 color: scheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             Text(
               'No tasks yet',
               style: TextStyle(
@@ -946,18 +964,18 @@ class _EmptyState extends StatelessWidget {
                 color: scheme.onSurface,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               'Add your first task — it becomes a Markdown note\nin your '
               'Obsidian vault.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.outline, height: 1.5),
+              style: TextStyle(color: scheme.outline, height: 1.4),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: onAdd,
               style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(44),
               ),
               icon: const Icon(Icons.add),
               label: const Text('New task'),

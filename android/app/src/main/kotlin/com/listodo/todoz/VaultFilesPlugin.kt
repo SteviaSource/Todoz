@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -34,6 +35,7 @@ import java.util.concurrent.Executors
 class VaultFilesPlugin : FlutterPlugin {
 
     companion object {
+        const val TAG = "VaultFilesPlugin"
         const val REQ_OPEN_VAULT = 0x4C1570
         const val CHANNEL = "listodo/vault"
         const val RESULT_CHANNEL = "listodo/vault_result"
@@ -416,6 +418,7 @@ class VaultFilesPlugin : FlutterPlugin {
      * relative path.
      */
     private fun copyFile(ctx: Context, uriString: String, relPath: String, bytes: ByteArray) {
+        Log.d(TAG, "copyFile: uri=$uriString, path=$relPath, bytes=${bytes.size}")
         val parts = relPath.split("/").filter { it.isNotEmpty() }
         if (parts.isEmpty()) throw IllegalArgumentException("empty path")
 
@@ -427,6 +430,8 @@ class VaultFilesPlugin : FlutterPlugin {
             ensureDir(ctx, uriString, parentPath)
         } ?: throw IllegalStateException("parent directory not found: $parentPath")
 
+        Log.d(TAG, "copyFile: parent dir resolved, name=${dir.name}")
+
         val fileName = parts.last()
 
         // Create or find the destination file
@@ -436,9 +441,12 @@ class VaultFilesPlugin : FlutterPlugin {
         val destFile = existing ?: dir.createFile("*/*", fileName)
             ?: throw IllegalStateException("could not create file: $fileName")
 
+        Log.d(TAG, "copyFile: dest file URI=${destFile.uri}")
+
         // Write binary data to destination
         ctx.contentResolver.openOutputStream(destFile.uri, "wt")?.use { output ->
             output.write(bytes)
+            Log.d(TAG, "copyFile: wrote ${bytes.size} bytes successfully")
         } ?: throw IllegalStateException("cannot write to: $relPath")
     }
 

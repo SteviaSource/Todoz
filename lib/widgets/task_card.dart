@@ -4,6 +4,7 @@ import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/vault_backend.dart';
 import 'link_preview.dart';
+import 'markdown_body.dart';
 import 'task_badges.dart';
 
 /// Returns the set of attachment badge types present for a todo.
@@ -255,15 +256,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                   ),
                   if (todo.body.trim().isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    Text(
-                      todo.body.trim().split('\n').first,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                    MarkdownBodyPreview(text: todo.body),
                   ],
                   const SizedBox(height: 8),
                   Wrap(
@@ -284,7 +277,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                         ),
                       if (todo.category.isNotEmpty)
                         TaskInfoChip(label: todo.category),
-                      TaskPriorityBadge(priority: todo.priority, isOverdue: todo.isOverdue),
+                      if (todo.priority != TodoPriority.none || todo.isOverdue)
+                        TaskPriorityBadge(priority: todo.priority, isOverdue: todo.isOverdue),
                       ..._badgeTypes.map((type) => TaskAttachmentBadge(type: type)),
                     ],
                   ),
@@ -490,15 +484,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                   ),
                   if (todo.body.trim().isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    Text(
-                      todo.body.trim().split('\n').first,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                    MarkdownBodyPreview(text: todo.body),
                   ],
                   const SizedBox(height: 8),
                   Wrap(
@@ -516,7 +502,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                         ),
                       if (todo.category.isNotEmpty)
                         TaskInfoChip(label: todo.category),
-                      TaskPriorityBadge(priority: todo.priority, isOverdue: todo.isOverdue),
+                      if (todo.priority != TodoPriority.none || todo.isOverdue)
+                        TaskPriorityBadge(priority: todo.priority, isOverdue: todo.isOverdue),
                       ..._badgeTypes.map((type) => TaskAttachmentBadge(type: type)),
                     ],
                   ),

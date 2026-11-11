@@ -89,7 +89,7 @@ void main() {
     expect(tapped, isTrue);
   });
 
-  testWidgets('TaskCard renders a muted badge for the default priority',
+  testWidgets('TaskCard hides priority badge when priority is None',
       (tester) async {
     final todo = buildTodo();
 
@@ -100,7 +100,7 @@ void main() {
       onTap: () {},
     )));
 
-    expect(find.text('NONE'), findsOneWidget);
+    expect(find.text('NONE'), findsNothing);
   });
 
   testWidgets('Swiping task card left-to-right toggles it', (tester) async {
