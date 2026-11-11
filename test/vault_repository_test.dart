@@ -1,8 +1,24 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todoz/models/todo.dart';
 import 'package:todoz/services/vault_repository.dart';
+
+/// Waits for the repository's first listener notification (e.g., after
+/// connect() fires a background reload). Returns immediately if already loaded.
+Future<void> waitForReload(VaultRepository repo) async {
+  if (repo.todos.isNotEmpty) return;
+  await Future(() {
+    final completer = Completer<void>();
+    void listener() {
+      repo.removeListener(listener);
+      completer.complete();
+    }
+    repo.addListener(listener);
+    return completer.future;
+  });
+}
 
 void main() {
   late Directory tmp;
@@ -29,6 +45,8 @@ void main() {
 
     // Simulate a fresh app start on the same vault.
     final repo2 = await VaultRepository.connect(tmp.path);
+    // connect() returns immediately; reload runs in the background.
+    await waitForReload(repo2);
     expect(repo2.todos, hasLength(1));
     expect(repo2.todos.single.category, 'Home');
     repo.dispose();
@@ -60,6 +78,8 @@ void main() {
 
   test('external edit (another device) is picked up on reload', () async {
     final repo = await VaultRepository.connect(tmp.path);
+    // Wait for the initial background reload to complete
+    await waitForReload(repo);
     await repo.create(title: 'Existing task');
 
     // Another device writes a new note into the vault…
@@ -87,6 +107,8 @@ void main() {
     final repo = await VaultRepository.connect(tmp.path);
     File('${tmp.path}/Todoz/todos/manual-note.md')
         .writeAsStringSync('Pay the electric bill!');
+    // Wait for the initial background reload to complete, then reload again
+    await waitForReload(repo);
     await repo.reload();
     expect(repo.todos, hasLength(1));
     expect(repo.todos.single.body, contains('electric bill'));
@@ -108,6 +130,8 @@ void main() {
 
     // Fresh connect should discover the 'Design' space from disk.
     final repo2 = await VaultRepository.connect(tmp.path);
+    // connect() returns immediately; reload runs in the background.
+    await waitForReload(repo2);
     expect(repo2.spaces, containsAll(['Private', 'Design']));
     repo2.dispose();
   });

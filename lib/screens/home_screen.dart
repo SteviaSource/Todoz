@@ -254,7 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Repo still loading — show a brief loading state
+    // Repo not yet connected — show a brief loading state
     if (widget.repo == null) {
       return Scaffold(
         appBar: AppBar(
@@ -291,6 +291,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ListenableBuilder(
             listenable: widget.repo!,
             builder: (context, _) {
+              // First reload not yet complete — show loading state
+              if (widget.repo!.isLoading) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
               final spaces = widget.repo!.spaces;
               // Clamp index if spaces changed (e.g. removal dropped count)
               if (_tabIndex >= spaces.length) {
@@ -748,18 +754,22 @@ class _ManageSpacesDialogState extends State<_ManageSpacesDialog> {
                 final hasTodos = <String, bool>{
                   for (final s in spaces) s: widget.repo.spaceHasTodos(s),
                 };
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
+                return ReorderableListView(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
                   children: [
-                    for (final s in spaces) ...[
+                    for (int i = 0; i < spaces.length; i++)
                       _SpaceItem(
-                        name: s,
-                        hasTodos: hasTodos[s] ?? false,
-                        onRemove: () => _confirmRemove(s),
+                        key: ValueKey('${spaces[i]}-$i'),
+                        name: spaces[i],
+                        hasTodos: hasTodos[spaces[i]] ?? false,
+                        onRemove: () => _confirmRemove(spaces[i]),
                       ),
-                      const SizedBox(height: 4),
-                    ],
                   ],
+                  onReorderItem: (oldIndex, newIndex) {
+                    widget.repo.reorderSpaces(oldIndex, newIndex);
+                  },
                 );
               },
             ),
@@ -803,6 +813,7 @@ class _ManageSpacesDialogState extends State<_ManageSpacesDialog> {
 
 class _SpaceItem extends StatelessWidget {
   const _SpaceItem({
+    super.key,
     required this.name,
     required this.hasTodos,
     required this.onRemove,
@@ -824,6 +835,12 @@ class _SpaceItem extends StatelessWidget {
       ),
       child: Row(
         children: [
+          Icon(
+            Icons.drag_indicator,
+            size: 20,
+            color: scheme.outline,
+          ),
+          const SizedBox(width: 6),
           Icon(
             Icons.folder_outlined,
             size: 18,

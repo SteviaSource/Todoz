@@ -178,15 +178,33 @@ void main() {
     });
 
     test('sorts by priority before due date', () {
-      final low = make(id: 'l1', priority: TodoPriority.low, due: DateTime(2026, 10, 1));
-      final high = make(id: 'h1', priority: TodoPriority.high, due: DateTime(2026, 12, 1));
+      final low = make(id: 'l1', priority: TodoPriority.low, due: DateTime(2026, 12, 1));
+      final high = make(id: 'h1', priority: TodoPriority.high, due: DateTime(2026, 11, 15));
       expect(Todo.compareForDisplay(high, low), isNegative);
+    });
+
+    test('overdue tasks come before non-overdue regardless of priority', () {
+      final overdueLow = make(id: 'ol', priority: TodoPriority.low, due: DateTime(2026, 10, 1));
+      final notOverdueHigh = make(id: 'nh', priority: TodoPriority.high, due: DateTime(2026, 12, 1));
+      expect(Todo.compareForDisplay(overdueLow, notOverdueHigh), isNegative);
     });
 
     test('sorts by due time within the same priority', () {
       final earlier = make(id: 'e1', due: DateTime(2026, 11, 1, 8));
       final later = make(id: 'l1', due: DateTime(2026, 11, 1, 17));
       expect(Todo.compareForDisplay(earlier, later), isNegative);
+    });
+
+    test('tasks with specific time sort before date-only tasks at same priority', () {
+      final withTime = make(id: 'wt', priority: TodoPriority.medium, due: DateTime(2026, 12, 1, 9, 30));
+      final dateOnly = make(id: 'do', priority: TodoPriority.medium, due: DateTime(2026, 12, 1));
+      expect(Todo.compareForDisplay(withTime, dateOnly), isNegative);
+    });
+
+    test('tasks with specific time sort before no-due tasks at same priority', () {
+      final withTime = make(id: 'wt', priority: TodoPriority.medium, due: DateTime(2026, 12, 1, 9, 30));
+      final noDue = make(id: 'nd', priority: TodoPriority.medium);
+      expect(Todo.compareForDisplay(withTime, noDue), isNegative);
     });
   });
 }
