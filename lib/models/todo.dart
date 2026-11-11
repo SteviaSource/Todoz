@@ -332,14 +332,30 @@ class Todo {
 
   // ------------------------------------------------------------ comparison
 
-  /// Primary: open tasks first, then by priority (TODAY > HIGH > MEDIUM >
-  /// LOW > None), then by due date/time. Completed tasks sink to the bottom.
+  /// Primary: open tasks first, then overdue tasks first (regardless of
+  /// priority), then by priority (TODAY > HIGH > MEDIUM > LOW > None),
+  /// then by due date/time (tasks with a specific time sort before date-only
+  /// or no-due tasks; earlier times first).
+  /// Completed tasks sink to the bottom.
   static int compareForDisplay(Todo a, Todo b) {
     if (a.completed != b.completed) {
       return a.completed ? 1 : -1;
     }
+    // Overdue incomplete tasks always come first.
+    if (a.isOverdue != b.isOverdue) {
+      return a.isOverdue ? -1 : 1;
+    }
     final byPriority = a.priority.rank.compareTo(b.priority.rank);
     if (byPriority != 0) return byPriority;
+    // Within the same priority, tasks with a specific due time beat date-only
+    // or no-due tasks. A "specific time" means the due datetime has a
+    // non-midnight hour/minute.
+    final aHasTime = _hasSpecificTime(a.due);
+    final bHasTime = _hasSpecificTime(b.due);
+    if (aHasTime != bHasTime) {
+      return aHasTime ? -1 : 1;
+    }
+    // Both have a specific time (or both don't) — fall back to due date order.
     final aDue = a.due;
     final bDue = b.due;
     if (aDue == null && bDue == null) {
@@ -350,5 +366,11 @@ class Todo {
     final byDue = aDue.compareTo(bDue);
     if (byDue != 0) return byDue;
     return b.updated.compareTo(a.updated);
+  }
+
+  /// Whether the due date carries an explicit time-of-day (not midnight).
+  static bool _hasSpecificTime(DateTime? due) {
+    if (due == null) return false;
+    return due.hour != 0 || due.minute != 0;
   }
 }

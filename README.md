@@ -40,6 +40,9 @@ Get the latest build for your platform:
 - 🔔 **Task reminders** — configurable notification offsets (15m, 30m, 1h, 2h, custom) before due time; multiple reminders per task.
 - ⏰ **Overdue indicators** — red shimmer animation, red-tinted background, and auto-assigned OVERDUE badge for past-due tasks.
 - 📋 **Copy notes** — copy raw markdown text to clipboard from task details.
+- 🎬 **Entrance animation** — heartbeat pulse animation on first setup with matching haptic feedback.
+- 📚 **Showcase notes** — 6 tutorial tasks on first setup demonstrating all app features.
+- ⚡ **Fast boot** — home screen appears instantly while todos load in the background.
 - 📱 **GrapheneOS-friendly** — uses Android Storage Access Framework (SAF); no "All files access" required.
 - 🔁 **Live sync** — file watching + polling pick up edits made in Obsidian or via git.
 
@@ -100,6 +103,7 @@ flutter run            # desktop or device
 | Haptic feedback | `lib/services/app_feedback.dart` | Vibration triggers: heartbeat, wompWomp, heavy/medium impact |
 | Color prefs | `lib/services/color_preferences.dart` | Persist user's theme seed color choice |
 | Notifications | `lib/services/notification_service.dart` | Reminder scheduling by due date minus offset |
+| Showcase notes | `lib/services/showcase_notes.dart` | First-setup tutorial tasks with varied priorities and embedded image |
 | Theme | `lib/theme/app_theme.dart` | Material 3 dark theme with dynamic color support |
 | Home screen | `lib/screens/home_screen.dart` | Task list, search, multi-select, tabs, swipe-to-switch categories |
 | Task edit | `lib/dialogs/create_task_sheet.dart` | Fullscreen page: dropdowns, markdown preview, attachments |

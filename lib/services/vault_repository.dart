@@ -24,18 +24,24 @@ class VaultRepository extends ChangeNotifier {
   List<Todo> _todos = const [];
   String? _lastError;
   bool _disposed = false;
+  bool _isLoading = true;
 
   StreamSubscription<void>? _watchSub;
   Timer? _pollTimer;
   String _lastSnapshot = '';
 
   /// The spaces (e.g. `Private`, `Work`) todos can be filed under.
-  final Set<String> _spaces = {'Private'};
+  /// Stored as a list to preserve user-defined tab order.
+  final List<String> _spaces = ['Private'];
 
   List<Todo> get todos => List.unmodifiable(_todos);
 
-  /// Known spaces, sorted for the space tab bar.
-  List<String> get spaces => _spaces.toList()..sort();
+  /// Whether the first reload has completed.
+  /// Used to show a loading indicator on the home screen while todos load.
+  bool get isLoading => _isLoading;
+
+  /// Known spaces in user-defined tab order.
+  List<String> get spaces => List.unmodifiable(_spaces);
 
   /// Last access problem, if any (e.g. lost SAF permission on Android).
   String? get lastError => _lastError;
@@ -52,7 +58,10 @@ class VaultRepository extends ChangeNotifier {
     } catch (e) {
       repo._lastError = 'Could not create the Todoz folder: $e';
     }
-    await repo.reload();
+    // Return the repo immediately — reload runs in the background.
+    // The home screen appears instantly; ListenableBuilder rebuilds when
+    // the first reload completes and notifyListeners() fires.
+    unawaited(repo.reload());
     return repo;
   }
 
@@ -104,6 +113,7 @@ class VaultRepository extends ChangeNotifier {
     _lastError = error;
     if (snapshot.isNotEmpty) _lastSnapshot = snapshot;
     _discoverSpaces(list);
+    _isLoading = false;
     notifyListeners();
   }
 
@@ -118,10 +128,10 @@ class VaultRepository extends ChangeNotifier {
     }
   }
 
-  /// Discovers all unique spaces from the loaded todos and adds them to the set.
+  /// Discovers all unique spaces from the loaded todos and adds them to the list.
   void _discoverSpaces(List<Todo> todos) {
     for (final todo in todos) {
-      if (todo.space.isNotEmpty) {
+      if (todo.space.isNotEmpty && !_spaces.contains(todo.space)) {
         _spaces.add(todo.space);
       }
     }
@@ -131,7 +141,8 @@ class VaultRepository extends ChangeNotifier {
   void addSpace(String space) {
     final normalized = space.trim();
     if (normalized.isEmpty) return;
-    if (_spaces.add(normalized)) {
+    if (!_spaces.contains(normalized)) {
+      _spaces.add(normalized);
       notifyListeners();
     }
   }
@@ -146,6 +157,15 @@ class VaultRepository extends ChangeNotifier {
       return true;
     }
     return false;
+  }
+
+  /// Reorders spaces so the tab bar reflects the user's preferred order.
+  void reorderSpaces(int oldIndex, int newIndex) {
+    if (oldIndex == newIndex) return;
+    if (newIndex >= _spaces.length) newIndex = _spaces.length - 1;
+    final item = _spaces.removeAt(oldIndex);
+    _spaces.insert(newIndex, item);
+    notifyListeners();
   }
 
   /// Checks whether any todos are assigned to the given space.
@@ -178,7 +198,7 @@ class VaultRepository extends ChangeNotifier {
       created: now,
       updated: now,
     );
-    if (todo.space.isNotEmpty) {
+    if (todo.space.isNotEmpty && !_spaces.contains(todo.space)) {
       _spaces.add(todo.space);
     }
     _todos = [todo, ..._todos];
@@ -196,7 +216,7 @@ class VaultRepository extends ChangeNotifier {
 
   Future<void> save(Todo todo) async {
     final updated = todo.copyWith(updated: DateTime.now());
-    if (updated.space.isNotEmpty) {
+    if (updated.space.isNotEmpty && !_spaces.contains(updated.space)) {
       _spaces.add(updated.space);
     }
     _todos = [

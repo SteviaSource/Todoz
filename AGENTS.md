@@ -64,8 +64,9 @@ lib/
   services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
   services/notification_service.dart # Reminder notifications: schedule/cancel by due date minus offset
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + attachment ops
+  services/showcase_notes.dart     # First-setup tutorial tasks: 6 showcase notes demonstrating app features
   services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling
-  screens/vault_selection_screen.dart
+  screens/vault_selection_screen.dart # Vault picker + entrance animation (heartbeat, first setup only)
   screens/home_screen.dart         # list, search, multi-select, error state, vault dialog, category management, swipe-to-switch tabs
   dialogs/create_task_sheet.dart   # Fullscreen task edit page: dropdown selects, markdown preview, pending attachments
   widgets/task_card.dart           # Dismissible card: horizontal swipe (20% threshold), haptic feedback, multi-select mode
@@ -94,7 +95,14 @@ test/
 Key invariants:
 
 * `VaultGate` invariant: whenever the stored vault is non-null, the
-repository is connected and ready.
+repository is connected and ready. **Fast boot:** `_boot()` sets `_vaultPath`
+before awaiting `VaultRepository.connect()`, so the home screen appears
+immediately. The repo connects asynchronously in the background, and the
+home screen shows a loading indicator until the first `reload()` completes.
+* `VaultRepository.connect()` returns immediately via `unawaited(repo.reload())` —
+the home screen appears instantly, and todos load in the background.
+* **Showcase notes:** On first vault setup, `showcase_notes.dart` creates 6 tutorial
+tasks (welcome, overdue demo, reminders, markdown, files & links, categories).
 * `VaultRepository` talks **only** to a `VaultBackend` (never dart:io
 directly). `connect(vaultRef)` picks the backend: `content://` URI →
 `SafVaultBackend`, plain path → `LocalVaultBackend`.
@@ -223,10 +231,21 @@ the heartbeat vibration timer is cancelled after 5 seconds to match the animatio
 * **`copyWith` in Todo model:** Every field must use the `?? this.field` pattern (e.g.,
 `due: due ?? this.due`) so that `save()` calling `copyWith(updated: DateTime.now())` doesn't
 wipe fields that weren't explicitly passed.
+* **Entrance animation:** On first setup only, a heartbeat animation plays (~4s) with
+lub-dub scale pattern, ripple rings, and matching haptic feedback. Uses
+`MaterialPageRoute(fullscreenDialog: true)`. The `_safeDispose()` pattern prevents
+double-dispose crashes. Animation waits for `connectFuture` so showcase notes are
+created while the animation plays.
+* **Home screen loading state:** `HomeScreen` accepts nullable `repo` parameter. When
+repo is null or `isLoading` is true, shows `CircularProgressIndicator`. The loading
+check must be inside `ListenableBuilder` so it rebuilds when `notifyListeners()` fires.
+* **`vault_repository_test.dart` — `waitForReload()` helper:** Since `connect()` returns
+immediately, tests that need todos loaded must use `waitForReload()` which waits for
+the first `notifyListeners()` callback via a `Completer`.
 
 ## Known issues (accepted for now)
 
-* None — `flutter test` passes in full (9 test files, 45 tests).
+* None — `flutter test` passes in full (9 test files, 48 tests).
 * `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
 * `dynamic_color` package: `dynamic_color: ^1.7.0` in `pubspec.yaml`.
 * `url_launcher` package: `url_launcher: ^6.3.1` in `pubspec.yaml` (for link previews).

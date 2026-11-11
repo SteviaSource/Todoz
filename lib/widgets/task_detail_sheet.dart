@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -204,22 +205,28 @@ class _TaskDetailFullscreenDialogState
     final repo = widget.repo;
 
     try {
+      dev.log('AttachFile: opening picker', name: 'AttachFile');
       final files = await FilePicker.pickFiles();
       if (files.isEmpty) return;
 
       for (final file in files) {
+        dev.log('AttachFile: reading ${file.name}', name: 'AttachFile');
         final bytes = await file.readAsBytes();
         final fileName = file.name;
+        dev.log('AttachFile: writing to vault (id=${todo.id}, name=$fileName, bytes=${bytes.length})', name: 'AttachFile');
         await repo.backend.writeAttachment(
           id: todo.id,
           fileName: fileName,
           bytes: bytes,
         );
+        dev.log('AttachFile: writeAttachment completed for $fileName', name: 'AttachFile');
       }
 
+      dev.log('AttachFile: reloading repo', name: 'AttachFile');
       if (mounted) {
         await repo.reload();
         if (mounted) {
+          dev.log('AttachFile: showing success toast', name: 'AttachFile');
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('${files.length} file${files.length > 1 ? 's' : ''} attached'),
@@ -228,7 +235,8 @@ class _TaskDetailFullscreenDialogState
           );
         }
       }
-    } catch (e) {
+    } catch (e, st) {
+      dev.log('AttachFile: error $e\n$st', name: 'AttachFile');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -644,22 +652,28 @@ class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
     final repo = widget.repo;
 
     try {
+      dev.log('AttachFile: opening picker', name: 'AttachFile');
       final files = await FilePicker.pickFiles();
       if (files.isEmpty) return;
 
       for (final file in files) {
+        dev.log('AttachFile: reading ${file.name}', name: 'AttachFile');
         final bytes = await file.readAsBytes();
         final fileName = file.name;
+        dev.log('AttachFile: writing to vault (id=${todo.id}, name=$fileName, bytes=${bytes.length})', name: 'AttachFile');
         await repo.backend.writeAttachment(
           id: todo.id,
           fileName: fileName,
           bytes: bytes,
         );
+        dev.log('AttachFile: writeAttachment completed for $fileName', name: 'AttachFile');
       }
 
+      dev.log('AttachFile: reloading repo', name: 'AttachFile');
       if (mounted) {
         await repo.reload();
         if (mounted) {
+          dev.log('AttachFile: showing success toast', name: 'AttachFile');
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('${files.length} file${files.length > 1 ? 's' : ''} attached'),
@@ -668,7 +682,8 @@ class _TaskDetailSheetAsPageState extends State<TaskDetailSheetAsPage> {
           );
         }
       }
-    } catch (e) {
+    } catch (e, st) {
+      dev.log('AttachFile: error $e\n$st', name: 'AttachFile');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
