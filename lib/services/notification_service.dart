@@ -1,5 +1,6 @@
 import 'dart:developer' as dev;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -7,20 +8,27 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../models/todo.dart';
 
-/// Local (offline) reminder scheduling for todos that carry a due time.
-///
-/// Everything runs on-device through `flutter_local_notifications`: no server,
-/// no remote push — reminders fire at the configured offset before the due time.
-/// Best effort: every failure is swallowed so reminders can never break task writes.
+/// Callback fired when the user taps a notification.
+typedef NotificationTapHandler = void Function(NotificationResponse response);
+
 class NotificationService {
   NotificationService._();
+  
+  static NotificationTapHandler? _onTapHandler;
 
-  static const AndroidNotificationDetails _details = AndroidNotificationDetails(
+  static const AndroidNotificationDetails _androidDetails = AndroidNotificationDetails(
     'todoz_todo',
     'TODOZ reminders',
     importance: Importance.high,
     priority: Priority.high,
     channelShowBadge: true,
+  );
+
+  static const DarwinNotificationDetails _darwinDetails = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBadge: true,
+    presentSound: true,
+    interruptionLevel: InterruptionLevel.timeSensitive,
   );
 
   /// Whether a todo should produce a local reminder: it has a due time that
@@ -49,7 +57,12 @@ class NotificationService {
   }
 
   /// Initializes the local notifications plugin and timezones (best effort).
-  static Future<void> initialize() async {
+  ///
+  /// [onTap] is called whenever the user taps a notification while the app
+  /// is running (foreground or background). For cold-start taps (app was
+  /// terminated), use [getLaunchNotificationResponse] after init.
+  static Future<void> initialize({NotificationTapHandler? onTap}) async {
+    _onTapHandler = onTap;
     try {
       tz.initializeTimeZones();
       dev.log('Timezones initialized', name: 'NotificationService');
@@ -68,7 +81,13 @@ class NotificationService {
       await plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@drawable/notification_icon'),
+          iOS: DarwinInitializationSettings(),
+          macOS: DarwinInitializationSettings(),
         ),
+        onDidReceiveNotificationResponse: (response) {
+          dev.log('Notification tapped: id=${response.id}', name: 'NotificationService');
+          _onTapHandler?.call(response);
+        },
       );
       dev.log('Plugin initialized', name: 'NotificationService');
 
@@ -90,11 +109,37 @@ class NotificationService {
 
         final exactGranted = await androidPlugin.requestExactAlarmsPermission();
         dev.log('Exact alarms permission granted: $exactGranted', name: 'NotificationService');
-      } else {
-        dev.log('Android plugin not available', name: 'NotificationService');
+      }
+
+      if (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS) {
+        final darwinPlugin = plugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+        if (darwinPlugin != null) {
+          await darwinPlugin.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          );
+          dev.log('iOS notification permissions requested', name: 'NotificationService');
+        }
       }
     } catch (e, st) {
       dev.log('Failed to initialize notifications', error: e, stackTrace: st, name: 'NotificationService');
+    }
+  }
+
+  /// Returns the notification response that launched the app, if any.
+  /// Call this from [main] after [initialize] to handle cold-start taps.
+  static Future<NotificationResponse?> getLaunchNotificationResponse() async {
+    try {
+      final details = await FlutterLocalNotificationsPlugin().getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp ?? false) {
+        return details!.notificationResponse;
+      }
+      return null;
+    } catch (e) {
+      dev.log('Failed to get launch notification details', error: e, name: 'NotificationService');
+      return null;
     }
   }
 
@@ -131,7 +176,9 @@ class NotificationService {
           body: todo.body.trim().isNotEmpty ? todo.body.trim() : todo.title,
           scheduledDate: scheduledDate,
           notificationDetails: const NotificationDetails(
-            android: _details,
+            android: _androidDetails,
+            iOS: _darwinDetails,
+            macOS: _darwinDetails,
           ),
           // GrapheneOS: test notification works but scheduled alarms don't fire with inexactAllowWhileIdle.
           // Try exactAllowWhileIdle — the app requests SCHEDULE_EXACT_ALARM permission on init.
@@ -153,7 +200,9 @@ class NotificationService {
         title: 'TODOZ Test Notification',
         body: 'If you see this, notifications are working!',
         notificationDetails: const NotificationDetails(
-          android: _details,
+          android: _androidDetails,
+          iOS: _darwinDetails,
+          macOS: _darwinDetails,
         ),
       );
       dev.log('Test notification sent', name: 'NotificationService');

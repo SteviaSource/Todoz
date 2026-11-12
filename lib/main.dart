@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
@@ -16,7 +17,18 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  unawaited(NotificationService.initialize());
+  
+  // Initialize notifications with tap handler for foreground/background taps.
+  unawaited(NotificationService.initialize(onTap: (response) {
+    dev.log('Notification tapped: id=${response.id}', name: 'NotificationTap');
+  }));
+  
+  // Check if the app was launched from a notification tap (cold start).
+  final launchResponse = await NotificationService.getLaunchNotificationResponse();
+  if (launchResponse != null) {
+    dev.log('App launched from notification: id=${launchResponse.id}', name: 'NotificationTap');
+  }
+  
   runApp(const TodozApp());
 }
 
@@ -125,6 +137,12 @@ class _VaultGateState extends State<VaultGate> {
         reachable = await SafVaultBackend.hasAccess(stored);
         if (!reachable) {
           // Permission was revoked — fall through to the picker.
+          await prefs.remove(_prefsKey);
+        }
+      } else if (VaultRef.isIos(stored)) {
+        reachable = await IosVaultBackend.hasAccess(stored);
+        if (!reachable) {
+          // Bookmark was revoked — fall through to the picker.
           await prefs.remove(_prefsKey);
         }
       } else {

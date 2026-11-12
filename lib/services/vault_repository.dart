@@ -46,9 +46,9 @@ class VaultRepository extends ChangeNotifier {
   /// Last access problem, if any (e.g. lost SAF permission on Android).
   String? get lastError => _lastError;
 
-  /// Whether the vault is reached via Android SAF (content URI) or the
-  /// plain filesystem.
-  bool get isSaf => backend is SafVaultBackend;
+  /// Whether the vault is reached via a platform-specific backend
+  /// (Android SAF or iOS security-scoped URL) or the plain filesystem.
+  bool get isSaf => backend is SafVaultBackend || backend is IosVaultBackend;
 
   static Future<VaultRepository> connect(String vaultRef) async {
     final backend = _backendFor(vaultRef);
@@ -65,10 +65,15 @@ class VaultRepository extends ChangeNotifier {
     return repo;
   }
 
-  static VaultBackend _backendFor(String vaultRef) =>
-      vaultRef.startsWith('content://')
-          ? SafVaultBackend(vaultRef)
-          : LocalVaultBackend(vaultRef);
+  static VaultBackend _backendFor(String vaultRef) {
+    if (vaultRef.startsWith('content://')) {
+      return SafVaultBackend(vaultRef);
+    }
+    if (vaultRef.startsWith('ios-vault://')) {
+      return IosVaultBackend(vaultRef);
+    }
+    return LocalVaultBackend(vaultRef);
+  }
 
   /// Re-reads the vault with a single batched round-trip.
   ///

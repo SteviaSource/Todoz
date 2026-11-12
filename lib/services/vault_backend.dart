@@ -19,6 +19,9 @@ class TodoEntry {
 /// - [SafVaultBackend]: Android Storage Access Framework content URI — the
 ///   only way to touch shared storage on privacy-focused Android builds
 ///   (GrapheneOS has no "All files access" screen at all).
+/// - [IosVaultBackend]: iOS security-scoped URL with bookmark persistence —
+///   the only way to touch shared storage on iOS (sandboxed File Provider
+///   paths from file_picker are not writable via dart:io).
 abstract class VaultBackend {
   const VaultBackend();
 
@@ -402,27 +405,233 @@ class SafVaultBackend extends VaultBackend {
   }
 }
 
+/// iOS vault access through security-scoped URLs and bookmarks.
+///
+/// Works like [SafVaultBackend] but uses iOS UIDocumentPickerViewController
+/// and bookmark data instead of Android SAF content URIs.
+class IosVaultBackend extends VaultBackend {
+  IosVaultBackend(this.uriString);
+
+  /// The `ios-vault://<base64-bookmark>` URI of the picked vault folder.
+  final String uriString;
+
+  static const MethodChannel _channel = MethodChannel('listodo/vault');
+
+  /// Dedicated channel on which the native side pushes the picker's outcome.
+  static const MethodChannel _resultChannel =
+      MethodChannel('listodo/vault_result');
+
+  /// Resolved when the picker reports back (URI, or null if cancelled).
+  static Completer<String?>? _pendingOpen;
+  /// Single-flight guard so a double-tap doesn't orphan a waiting future.
+  static Future<IosVaultBackend?>? _pickInFlight;
+
+  /// Extract the base64 bookmark from the URI string.
+  String get bookmark {
+    if (uriString.startsWith('ios-vault://')) {
+      return uriString.substring('ios-vault://'.length);
+    }
+    return uriString;
+  }
+
+  @override
+  String get description => 'Vault (iOS)';
+
+  Map<String, dynamic> _args() => {'bookmark': bookmark};
+
+  @override
+  Future<void> ensureTodosDir() => _channel.invokeMethod('ensureDir', _args());
+
+  @override
+  Future<bool> looksLikeObsidian() async {
+    try {
+      return await _channel
+              .invokeMethod<bool>('looksLikeObsidian', _args()) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<List<TodoEntry>> listTodoFiles() async {
+    final raw = await _channel.invokeMethod<List<dynamic>>(
+      'listDir',
+      {..._args(), 'path': 'Todoz/todos'},
+    );
+    if (raw == null) return const [];
+    return [
+      for (final item in raw)
+        if (item is Map && (item['isDir'] as bool? ?? false) == false)
+          TodoEntry(
+            name: item['name'] as String,
+            modified: DateTime.fromMillisecondsSinceEpoch(
+              (item['modified'] as num?)?.toInt() ?? 0,
+            ),
+          ),
+    ];
+  }
+
+  @override
+  Future<String> readTodo(String fileName) async {
+    final content = await _channel.invokeMethod<String>(
+      'read',
+      {..._args(), 'path': 'Todoz/todos/$fileName'},
+    );
+    if (content == null) throw StateError('read returned null for $fileName');
+    return content;
+  }
+
+  @override
+  Future<Map<String, String>> readTodosBulk(List<String> fileNames) async {
+    if (fileNames.isEmpty) return const {};
+    final raw = await _channel.invokeMethod<dynamic>(
+      'readAll',
+      {..._args(), 'path': 'Todoz/todos', 'names': fileNames},
+    );
+    if (raw is! Map) return const {};
+    return {
+      for (final e in raw.entries)
+        if (e.key is String && e.value is String)
+          e.key as String: e.value as String,
+    };
+  }
+
+  @override
+  Future<void> writeTodo(String fileName, String content) =>
+      _channel.invokeMethod('write', {
+        ..._args(),
+        'path': 'Todoz/todos/$fileName',
+        'content': content,
+      });
+
+  @override
+  Future<void> deleteTodo(String fileName) => _channel.invokeMethod('delete',
+      {..._args(), 'path': 'Todoz/todos/$fileName'});
+
+  @override
+  Future<void> writeAttachment({
+    required String id,
+    required String fileName,
+    required List<int> bytes,
+  }) =>
+      _channel.invokeMethod('copyFile', {
+        ..._args(),
+        'path': 'Todoz/attachments/$id/$fileName',
+        'bytes': bytes,
+      });
+
+  @override
+  Future<List<String>> listAttachments(String id) async {
+    final raw = await _channel.invokeMethod<List<dynamic>>(
+      'listAttachments',
+      {..._args(), 'id': id},
+    );
+    if (raw == null) return const [];
+    return [for (final item in raw) if (item is String) item];
+  }
+
+  @override
+  Future<List<int>> readAttachment(String id, String fileName) async {
+    final raw = await _channel.invokeMethod<Uint8List>(
+      'readAttachment',
+      {..._args(), 'id': id, 'fileName': fileName},
+    );
+    if (raw == null) throw StateError('readAttachment returned null for $fileName');
+    return raw.toList();
+  }
+
+  @override
+  Future<void> openAttachment(String id, String fileName) =>
+      _channel.invokeMethod('openFile', {
+        ..._args(),
+        'id': id,
+        'fileName': fileName,
+      });
+
+  @override
+  Future<void> deleteAttachment(String id, String fileName) =>
+      _channel.invokeMethod('deleteAttachment', {
+        ..._args(),
+        'id': id,
+        'fileName': fileName,
+      });
+
+  /// Launches the iOS directory picker. Returns null when cancelled.
+  static Future<IosVaultBackend?> pick() {
+    final existing = _pickInFlight;
+    if (existing != null) return existing;
+
+    final completer = Completer<String?>();
+    _pendingOpen = completer;
+    _resultChannel.setMethodCallHandler(_handleResult);
+
+    final future = () async {
+      try {
+        await _channel.invokeMethod<void>('openVault');
+      } catch (e) {
+        _pendingOpen = null;
+        _pickInFlight = null;
+        rethrow;
+      }
+      final uri = await completer.future;
+      _pickInFlight = null;
+      if (uri == null) return null; // cancelled
+      return IosVaultBackend(uri);
+    }();
+
+    _pickInFlight = future;
+    return future;
+  }
+
+  /// Native -> Dart notification of the picker's outcome.
+  static Future<void> _handleResult(MethodCall call) async {
+    if (call.method != 'openVaultResult') return;
+    final completer = _pendingOpen;
+    if (completer == null) return; // stale or duplicate delivery
+    _pendingOpen = null;
+    final args = call.arguments;
+    final uri = args is Map ? args['uri'] : null;
+    completer.complete(uri is String ? uri : null);
+  }
+
+  /// Whether the bookmark is still valid and accessible.
+  static Future<bool> hasAccess(String uri) async {
+    try {
+      final bookmark = uri.startsWith('ios-vault://')
+          ? uri.substring('ios-vault://'.length)
+          : uri;
+      return await _channel.invokeMethod<bool>('hasAccess', {'bookmark': bookmark}) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
 /// Encodes a vault reference so it survives app restarts.
 ///
 /// Local vaults are plain paths; Android vaults are content URIs (already
-/// unique), so the JSON wrapper only needs to disambiguate.
+/// unique); iOS vaults are `ios-vault://` bookmark URIs.
 class VaultRef {
   const VaultRef._(this.raw);
 
-  /// The stored value: a filesystem path or a `content://` URI.
+  /// The stored value: a filesystem path, a `content://` URI, or an `ios-vault://` bookmark.
   final String raw;
 
   static bool isSaf(String raw) => raw.startsWith('content://');
+  static bool isIos(String raw) => raw.startsWith('ios-vault://');
 
   static String encode(String raw) {
-    // Paths could in theory start with anything; mark SAF explicitly.
-    if (isSaf(raw)) return raw; // content:// URIs are self-describing
+    // content:// and ios-vault:// URIs are self-describing
+    if (isSaf(raw) || isIos(raw)) return raw;
     return 'path:$raw';
   }
 
   static String? tryDecode(String? stored) {
     if (stored == null || stored.isEmpty) return null;
     if (stored.startsWith('content://')) return stored;
+    if (stored.startsWith('ios-vault://')) return stored;
     if (stored.startsWith('path:')) return stored.substring(5);
     return stored; // legacy plain-path entries
   }

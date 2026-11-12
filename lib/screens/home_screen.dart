@@ -469,6 +469,8 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
         children: [
           TabBar(
             controller: _tabs,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               for (final s in widget.spaces) Tab(text: s),
             ],
@@ -598,6 +600,16 @@ class _VaultDialog extends StatelessWidget {
     });
   }
 
+  /// Truncates long vault paths (iOS bookmarks) for display in the settings dialog.
+  String _truncateVaultPath(String path) {
+    if (path.startsWith('ios-vault://') || path.startsWith('content://')) {
+      const maxLen = 40;
+      if (path.length <= maxLen) return path;
+      return '${path.substring(0, maxLen)}…';
+    }
+    return path;
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -613,7 +625,7 @@ class _VaultDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            vaultPath,
+            _truncateVaultPath(vaultPath),
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -637,10 +649,7 @@ class _VaultDialog extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: () {
-              NotificationService.showTestNotification();
-              Navigator.pop(context);
-            },
+            onPressed: () => NotificationService.showTestNotification(),
             icon: const Icon(Icons.notifications_active_outlined, size: 18),
             label: const Text('Test notification'),
           ),
@@ -883,62 +892,74 @@ class _AccessError extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onSwitchVault;
 
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.lock_outline,
+                    size: 40, color: scheme.onSurfaceVariant),
               ),
-              child: Icon(Icons.lock_outline,
-                  size: 40, color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              "Can't read the vault",
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
+              const SizedBox(height: 20),
+              Text(
+                "Can't read the vault",
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Access to the vault folder was refused or the permission was '
-              'revoked. On Android, pick the vault again (Switch vault) to '
-              're-grant the folder. ($error)',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.outline, height: 1.5),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                FilledButton.icon(
-                  onPressed: onRetry,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
+              const SizedBox(height: 8),
+              Text(
+                'Access to the vault folder was refused or the permission was '
+                'revoked. Pick the vault again (Switch vault) to re-grant '
+                'access.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.outline, height: 1.5),
+              ),
+              if (error.contains('content://'))
+                const SizedBox(height: 4),
+              if (error.contains('content://'))
+                Text(
+                  error.length > 120 ? '${error.substring(0, 120)}…' : error,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: scheme.outline.withValues(alpha: 0.5), fontSize: 11),
+                ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: onRetry,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
                   ),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Retry'),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: onSwitchVault,
-                  child: const Text('Switch vault'),
-                ),
-              ],
-            ),
-          ],
+                  OutlinedButton(
+                    onPressed: onSwitchVault,
+                    child: const Text('Switch vault'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

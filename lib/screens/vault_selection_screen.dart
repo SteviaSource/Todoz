@@ -45,6 +45,8 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
     try {
       if (Platform.isAndroid) {
         await _pickViaSaf();
+      } else if (Platform.isIOS) {
+        await _pickViaIos();
       } else {
         await _pickLocal();
       }
@@ -55,6 +57,36 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
         _working = false;
       });
     }
+  }
+
+  /// iOS: UIDocumentPickerViewController with security-scoped URLs.
+  Future<void> _pickViaIos() async {
+    final backend = await IosVaultBackend.pick();
+    if (backend == null) {
+      if (mounted) setState(() => _working = false);
+      return; // cancelled
+    }
+
+    final looksLikeObsidian = await backend.looksLikeObsidian();
+    if (!looksLikeObsidian) {
+      final ok = await _confirmNotObsidian(backend.description);
+      if (ok != true) {
+        if (mounted) setState(() => _working = false);
+        return;
+      }
+    }
+
+    // Create the app's folder inside the vault.
+    await backend.ensureTodosDir();
+
+    if (!mounted) return;
+    AppFeedback.medium();
+    setState(() {
+      _pickedPath = backend.uriString;
+      _looksLikeObsidian = looksLikeObsidian;
+      _status = VaultStatus.confirmed;
+      _working = false;
+    });
   }
 
   /// Android: ACTION_OPEN_DOCUMENT_TREE via our plugin (works on GrapheneOS,
@@ -81,7 +113,7 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
     if (!mounted) return;
     AppFeedback.medium();
     setState(() {
-      _pickedPath = backend.description;
+      _pickedPath = backend.uriString;
       _looksLikeObsidian = looksLikeObsidian;
       _status = VaultStatus.confirmed;
       _working = false;
