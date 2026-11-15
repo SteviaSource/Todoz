@@ -152,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// and sorted for display (priority first, then due date/time, open
   /// tasks above completed ones).
   List<Todo> _filtered(List<String> spaces) {
+    if (spaces.isEmpty) return const [];
     final q = _query.trim().toLowerCase();
     final clampedIndex = _tabIndex.clamp(0, spaces.length - 1);
     final space = spaces[clampedIndex];
@@ -299,7 +300,9 @@ class _HomeScreenState extends State<HomeScreen> {
               }
               final spaces = widget.repo!.spaces;
               // Clamp index if spaces changed (e.g. removal dropped count)
-              if (_tabIndex >= spaces.length) {
+              if (spaces.isEmpty) {
+                _tabIndex = 0;
+              } else if (_tabIndex >= spaces.length) {
                 _tabIndex = spaces.length - 1;
               }
               final filtered = _filtered(spaces);
@@ -430,7 +433,8 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: widget.spaces.length, initialIndex: widget.tabIndex, vsync: this);
+    final index = widget.spaces.isEmpty ? 0 : widget.tabIndex.clamp(0, widget.spaces.length - 1);
+    _tabs = TabController(length: widget.spaces.length, initialIndex: index, vsync: this);
     _tabs.addListener(_onTabTick);
   }
 
@@ -439,7 +443,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
     super.didUpdateWidget(oldWidget);
     if (oldWidget.spaces.length != widget.spaces.length) {
       _tabs.dispose();
-      final index = widget.tabIndex.clamp(0, widget.spaces.length - 1);
+      final index = widget.spaces.isEmpty ? 0 : widget.tabIndex.clamp(0, widget.spaces.length - 1);
       _tabs = TabController(length: widget.spaces.length, initialIndex: index, vsync: this);
       _tabs.addListener(_onTabTick);
     } else if (oldWidget.tabIndex != widget.tabIndex) {
@@ -496,7 +500,7 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
           Expanded(
             child: GestureDetector(
               onHorizontalDragEnd: (details) {
-                if (!widget.multiSelectMode) {
+                if (!widget.multiSelectMode && widget.spaces.isNotEmpty) {
                   if (details.velocity.pixelsPerSecond.dx > 300) {
                     // Swipe right → previous tab
                     final newIndex = (_tabs.index - 1).clamp(0, widget.spaces.length - 1);
@@ -523,6 +527,32 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
         error: error,
         onRetry: widget.onRetry,
         onSwitchVault: widget.onSwitchVault,
+      );
+    }
+    if (widget.spaces.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.category_outlined, size: 64, color: Theme.of(context).colorScheme.outline),
+            const SizedBox(height: 16),
+            Text(
+              'No categories yet',
+              style: TextStyle(
+                fontSize: 18,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Add a category to start organizing your tasks.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+          ],
+        ),
       );
     }
     final items = widget.filtered;
@@ -644,19 +674,21 @@ class _VaultDialog extends StatelessWidget {
             icon: const Icon(Icons.notifications_active_outlined, size: 18),
             label: const Text('Test notification'),
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              Future.microtask(onSwitchVault);
+            },
+            icon: const Icon(Icons.swap_horiz_outlined, size: 18),
+            label: const Text('Switch vault'),
+          ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        FilledButton(
-          onPressed: () {
-            Navigator.pop(context);
-            onSwitchVault();
-          },
-          child: const Text('Switch vault'),
+          child: const Text('Done'),
         ),
       ],
     );

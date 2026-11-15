@@ -62,6 +62,9 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   String _savedText = '';
   // Undo stack: list of text states for Cmd+Z-style revert
   final List<String> _undoStack = [];
+  // Track previous text length and cursor offset for newline detection in onChanged
+  int _previousTextLength = 0;
+  int _previousCursorOffset = 0;
 
   @override
   void initState() {
@@ -69,6 +72,8 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
     _controller = TextEditingController(text: widget.initialText);
     _savedText = widget.initialText;
     _undoStack.add(widget.initialText);
+    _previousTextLength = widget.initialText.length;
+    _previousCursorOffset = widget.initialText.length;
   }
 
   @override
@@ -235,8 +240,9 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
                 filled: true,
                 fillColor: scheme.surface,
               ),
-              onChanged: (_) => _pushUndo(),
-              onSubmitted: (_) => _save(),
+              onChanged: (text) {
+                _handleTextChanged(text);
+              },
             ),
           ),
         ),
@@ -289,6 +295,97 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   void _insertCodeBlock() => _insertFormat(before: '```\n', after: '\n```', newLineAfter: '\n');
   void _insertBullet() => _insertFormat(before: '- ', after: '');
   void _insertNumbered() => _insertFormat(before: '1. ', after: '');
+
+  /// Called on every text change: pushes undo and detects newline insertion for list continuation.
+  void _handleTextChanged(String text) {
+    final currentCursor = _controller.selection.extentOffset;
+    final currentLength = text.length;
+
+    // Detect if a single character (newline) was inserted at the cursor position
+    final wasNewlineInserted =
+        currentLength == _previousTextLength + 1 &&
+        currentCursor == _previousCursorOffset + 1 &&
+        text[currentCursor - 1] == '\n';
+
+    if (wasNewlineInserted) {
+      _tryContinueList(text, currentCursor);
+    }
+
+    _pushUndo();
+    _previousTextLength = currentLength;
+    _previousCursorOffset = currentCursor;
+  }
+
+  /// Try to auto-continue a bullet or numbered list when the user presses Enter.
+  void _tryContinueList(String text, int cursorAfterNewline) {
+    // The newline is at position cursorAfterNewline - 1.
+    // Find the start of the line before the newline.
+    int lineStart = text.lastIndexOf('\n', cursorAfterNewline - 2);
+    lineStart = lineStart == -1 ? 0 : lineStart + 1;
+
+    final lineEnd = cursorAfterNewline - 1;
+    final currentLine = text.substring(lineStart, lineEnd);
+
+    // Check for bullet list: "- " or "* " or "+ "
+    final bulletMatch = RegExp(r'^(\s*)([-*+])\s+').firstMatch(currentLine);
+    if (bulletMatch != null) {
+      final indent = bulletMatch.group(1)!;
+      final marker = bulletMatch.group(2)!;
+      final prefix = '$indent$marker ';
+
+      // If the line is just the marker with no content, remove the newline and the marker
+      if (currentLine.trim() == '$marker ' || currentLine.trim() == marker) {
+        // Remove the marker from the previous line and the newline
+        final newText = text.replaceRange(lineStart, cursorAfterNewline, '');
+        _controller.value = TextEditingValue(
+          text: newText,
+          selection: TextSelection.collapsed(offset: lineStart),
+          composing: TextRange.empty,
+        );
+        return;
+      }
+
+      // Insert the bullet marker on the new line
+      final newText = text.replaceRange(cursorAfterNewline, cursorAfterNewline, prefix);
+      _controller.value = TextEditingValue(
+        text: newText,
+        selection: TextSelection.collapsed(offset: cursorAfterNewline + prefix.length),
+        composing: TextRange.empty,
+      );
+      return;
+    }
+
+    // Check for numbered list: "1. " or "1) "
+    final numberedMatch = RegExp(r'^(\s*)(\d+)([.)])\s+').firstMatch(currentLine);
+    if (numberedMatch != null) {
+      final indent = numberedMatch.group(1)!;
+      final numberStr = numberedMatch.group(2)!;
+      final suffix = numberedMatch.group(3)!;
+      final number = int.parse(numberStr);
+      final prefix = '$indent${number + 1}$suffix ';
+
+      // If the line is just the number marker with no content, remove it
+      final markerOnly = '$number$suffix ';
+      if (currentLine.trim() == markerOnly.trim() || currentLine.trim() == '$number$suffix') {
+        final newText = text.replaceRange(lineStart, cursorAfterNewline, '');
+        _controller.value = TextEditingValue(
+          text: newText,
+          selection: TextSelection.collapsed(offset: lineStart),
+          composing: TextRange.empty,
+        );
+        return;
+      }
+
+      // Insert the incremented number on the new line
+      final newText = text.replaceRange(cursorAfterNewline, cursorAfterNewline, prefix);
+      _controller.value = TextEditingValue(
+        text: newText,
+        selection: TextSelection.collapsed(offset: cursorAfterNewline + prefix.length),
+        composing: TextRange.empty,
+      );
+      return;
+    }
+  }
 
   /// Pick a file and attach it to the vault.
   Future<void> _attachFile() async {
