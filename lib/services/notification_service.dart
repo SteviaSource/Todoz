@@ -68,6 +68,7 @@ class NotificationService {
       await plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@drawable/notification_icon'),
+          linux: LinuxInitializationSettings(defaultActionName: 'Open notification'),
         ),
       );
       dev.log('Plugin initialized', name: 'NotificationService');
@@ -100,12 +101,23 @@ class NotificationService {
 
   /// Schedules local reminders for a todo based on its reminder offsets.
   /// Each offset represents minutes before the due date.
+  ///
+  /// Scheduled notifications are only supported on Android. On Linux,
+  /// `zonedSchedule()` is not implemented, so we skip silently.
   static Future<void> schedule(Todo todo) async {
     if (!shouldSchedule(todo)) {
       dev.log('Skipping schedule for "${todo.title}": shouldSchedule=false', name: 'NotificationService');
       return;
     }
     try {
+      // zonedSchedule() is only implemented on Android.
+      final androidPlugin = FlutterLocalNotificationsPlugin()
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin == null) {
+        dev.log('Skipping schedule: scheduled notifications not supported on this platform', name: 'NotificationService');
+        return;
+      }
+
       final due = tz.TZDateTime.from(todo.due!, tz.local);
       final now = tz.TZDateTime.now(tz.local);
       dev.log(
@@ -132,6 +144,7 @@ class NotificationService {
           scheduledDate: scheduledDate,
           notificationDetails: const NotificationDetails(
             android: _details,
+            linux: LinuxNotificationDetails(),
           ),
           // GrapheneOS: test notification works but scheduled alarms don't fire with inexactAllowWhileIdle.
           // Try exactAllowWhileIdle — the app requests SCHEDULE_EXACT_ALARM permission on init.
@@ -154,6 +167,7 @@ class NotificationService {
         body: 'If you see this, notifications are working!',
         notificationDetails: const NotificationDetails(
           android: _details,
+          linux: LinuxNotificationDetails(),
         ),
       );
       dev.log('Test notification sent', name: 'NotificationService');

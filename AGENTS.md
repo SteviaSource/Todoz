@@ -220,6 +220,9 @@ pass through to the `InkWell` below.
 On app startup, `NotificationService.rescheduleAll()` re-registers all reminders (Android
 discards pending alarms when the process is killed). Uses `exactAllowWhileIdle` alarm mode
 for GrapheneOS compatibility. Reminders require a specific due time (not date-only).
+Scheduled notifications (`zonedSchedule()`) are only supported on Android — on Linux the
+`schedule()` method skips silently with a log message because the plugin doesn't implement
+it. Immediate notifications (`show()`) work on both Android and Linux.
 * **Dismissible confirmDismiss pattern:** Move async delete confirmation into `confirmDismiss`
 and return its boolean result — don't return `true` immediately then do async work in `onDismissed`.
 This prevents "A dismissed Dismissible widget is still part of the tree" crashes when `repo.delete()`
