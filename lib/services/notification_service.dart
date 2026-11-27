@@ -18,10 +18,12 @@ typedef _LinuxPendingReminder = ({
   String body,
 });
 
-/// Local (offline) reminder scheduling for todos that carry a due time.
+/// Local (offline) reminder scheduling for todos that carry a due date.
 ///
 /// Everything runs on-device through `flutter_local_notifications`: no server,
-/// no remote push — reminders fire at the configured offset before the due time.
+/// no remote push — reminders fire when the task's time/date is reached, at the
+/// configured offset before the due time (or at the due time itself when no
+/// offsets were set).
 /// Best effort: every failure is swallowed so reminders can never break task writes.
 ///
 /// On Android, native `zonedSchedule()` is used for exact alarms.
@@ -93,42 +95,53 @@ class NotificationService {
     _stopPollIfUnused();
   }
 
-  /// Fire an immediate notification for a Linux pending reminder.
-  static Future<void> _fireLinuxReminder(_LinuxPendingReminder reminder) async {
+  /// Shows an immediate local notification for a reminder.
+  static Future<void> _showNow({
+    required String todoId,
+    required int offsetMinutes,
+    required String title,
+    required String body,
+  }) async {
     try {
-      final notifId = notificationIdFor(reminder.todoId, offsetMinutes: reminder.offsetMinutes);
       await FlutterLocalNotificationsPlugin().show(
-        id: notifId,
-        title: 'Reminder: ${reminder.title}',
-        body: reminder.body,
-        notificationDetails: const NotificationDetails(
-          linux: LinuxNotificationDetails(),
-        ),
+        id: notificationIdFor(todoId, offsetMinutes: offsetMinutes),
+        title: 'Reminder: $title',
+        body: body,
+        notificationDetails: _notificationDetails,
       );
       dev.log(
-        'Linux poll: fired reminder "${reminder.title}" (${reminder.offsetMinutes}m)',
+        'Fired reminder "$title" (${offsetMinutes}m)',
         name: 'NotificationService',
       );
     } catch (e) {
-      dev.log('Failed to fire Linux reminder', error: e, name: 'NotificationService');
+      dev.log('Failed to fire reminder', error: e, name: 'NotificationService');
     }
+  }
+
+  /// Fire an immediate notification for a Linux pending reminder.
+  static Future<void> _fireLinuxReminder(_LinuxPendingReminder reminder) async {
+    await _showNow(
+      todoId: reminder.todoId,
+      offsetMinutes: reminder.offsetMinutes,
+      title: reminder.title,
+      body: reminder.body,
+    );
   }
 
   // --- Public API ---
 
-  /// Whether a todo should produce a local reminder: it has a due time that
-  /// isn't just a plain calendar date (midnight), is not completed, and has
-  /// at least one reminder offset configured.
+  /// Whether a todo should produce a local reminder: it isn't completed and
+  /// has a due date.
+  ///
+  /// Tasks notify when the time/date is reached — either via the user's
+  /// configured reminder offsets ([Todo.reminders]) or, when none are set, a
+  /// default at-due-time reminder. Date-only dues (midnight) count as the date
+  /// being reached. Undated tasks never notify.
   static bool shouldSchedule(Todo todo) {
     if (todo.completed) return false;
-    final due = todo.due;
-    if (due == null) return false;
-    if (due.hour == 0 && due.minute == 0 && due.second == 0 && due.millisecond == 0) {
-      // Date-only todos are calendar entries, not timed reminders.
-      return false;
-    }
-    if (todo.reminders.isEmpty) return false;
-    return true;
+    // Any task with a due date notifies: explicit offsets take precedence,
+    // otherwise the task defaults to being reminded at its due time.
+    return todo.effectiveReminders.isNotEmpty;
   }
 
   /// Stable notification id derived from the todo id and reminder offset.
@@ -192,12 +205,18 @@ class NotificationService {
     }
   }
 
-  /// Schedules local reminders for a todo based on its reminder offsets.
-  /// Each offset represents minutes before the due date.
+  /// Schedules local reminders for a todo so it notifies when the time/date
+  /// is reached.
+  ///
+  /// Uses the todo's effective reminder offsets (user-configured offsets, or
+  /// a default at-due-time reminder when none are set). Each offset represents
+  /// minutes before the due date.
   ///
   /// On Android, native `zonedSchedule()` is used for exact alarms.
   /// On Linux (and Web), reminders are tracked in memory and fired by a
-  /// background poll timer (accurate to within ~30 seconds).
+  /// background poll timer (accurate to within ~30 seconds). When the due
+  /// moment has already been reached (e.g. an overdue task), the reminder
+  /// fires immediately instead of being dropped.
   static Future<void> schedule(Todo todo) async {
     if (!shouldSchedule(todo)) {
       dev.log('Skipping schedule for "${todo.title}": shouldSchedule=false', name: 'NotificationService');
@@ -214,15 +233,25 @@ class NotificationService {
 
       // On platforms without native alarm support, use the polling fallback.
       if (_isFallbackPlatform) {
-        for (final offsetMinutes in todo.reminders) {
+        for (final offsetMinutes in todo.effectiveReminders) {
           final fireTime = due.subtract(Duration(minutes: offsetMinutes)).toLocal();
           if (!fireTime.isAfter(now.toLocal())) {
+            // The due moment has already been reached (e.g. an overdue task) —
+            // fire immediately instead of dropping the reminder.
             dev.log(
-              'Skipping reminder (in the past): fireTime=$fireTime, now=${now.toLocal()}',
+              'Due moment reached for "${todo.title}" (offset ${offsetMinutes}m) — firing reminder now',
               name: 'NotificationService',
+            );
+            await _showNow(
+              todoId: todo.id,
+              offsetMinutes: offsetMinutes,
+              title: todo.title,
+              body: body,
             );
             continue;
           }
+          // Replace any stale entry for this todo so offsets can't duplicate.
+          _pendingReminders.removeWhere((r) => r.todoId == todo.id);
           _pendingReminders.add((
             todoId: todo.id,
             offsetMinutes: offsetMinutes,
@@ -247,12 +276,16 @@ class NotificationService {
         return;
       }
 
-      for (final offsetMinutes in todo.reminders) {
+      for (final offsetMinutes in todo.effectiveReminders) {
         final scheduledDate = due.subtract(Duration(minutes: offsetMinutes));
         if (!scheduledDate.isAfter(now)) {
-          dev.log(
-            'Skipping reminder (in the past): scheduled=$scheduledDate, now=$now',
-            name: 'NotificationService',
+          // The due moment has already been reached (e.g. an overdue task) —
+          // fire immediately instead of dropping the reminder.
+          await _showNow(
+            todoId: todo.id,
+            offsetMinutes: offsetMinutes,
+            title: todo.title,
+            body: body,
           );
           continue;
         }
@@ -293,7 +326,7 @@ class NotificationService {
     }
   }
 
-  /// Reschedules all pending reminders for active todos with future due times.
+  /// Reschedules local reminders for all active todos with a due date.
   static Future<void> rescheduleAll(List<Todo> todos) async {
     // On fallback platforms, clear and repopulate the pending list.
     if (_isFallbackPlatform) {

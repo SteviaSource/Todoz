@@ -4,6 +4,8 @@
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
+#include <gio/gio.h>
+#include <linux/limits.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -53,6 +55,22 @@ static void my_application_activate(GApplication* application) {
   }
 
   gtk_window_set_default_size(window, 1280, 720);
+
+  // Set the application icon from the bundled PNG file.
+  // The icon is located in the data/ directory relative to the executable.
+  char exe_path[PATH_MAX];
+  ssize_t len = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
+  if (len > 0) {
+    exe_path[len] = '\0';
+    g_autofree char* icon_path = g_strconcat(g_path_get_dirname(exe_path),
+                                              "/data/com.listodo.todoz.png", nullptr);
+    g_autoptr(GError) icon_error = nullptr;
+    g_autoptr(GdkPixbuf) icon_pixbuf = gdk_pixbuf_new_from_file_at_size(
+        icon_path, 48, 48, &icon_error);
+    if (icon_pixbuf) {
+      gtk_window_set_icon(window, icon_pixbuf);
+    }
+  }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

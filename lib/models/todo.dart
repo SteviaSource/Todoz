@@ -126,6 +126,17 @@ class Todo {
   /// Whether this task is past its due date and not yet completed.
   bool get isOverdue => due != null && !completed && due!.isBefore(DateTime.now());
 
+  /// Effective reminder offsets for this task.
+  ///
+  /// User-configured reminders ([reminders]) take precedence. When the task
+  /// has a due date but no explicit reminders, it defaults to a single
+  /// at-due-time reminder (`0` = notify when the time/date is reached).
+  /// Undated tasks get no reminders.
+  List<int> get effectiveReminders {
+    if (reminders.isNotEmpty) return reminders;
+    return due != null ? const [0] : const [];
+  }
+
   Todo copyWith({
     String? id,
     String? title,

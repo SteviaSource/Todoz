@@ -126,3 +126,12 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# Install the desktop file and bundled icon PNG (used for the window icon).
+install(FILES "data/com.listodo.todoz.desktop"
+  DESTINATION "share/applications" COMPONENT Runtime)
+install(FILES "data/com.listodo.todoz.png"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
+# Install hicolor icons for desktop environment integration (optional, for installed builds).
+install(DIRECTORY "data/icons/hicolor"
+  DESTINATION "share/icons" COMPONENT Runtime)

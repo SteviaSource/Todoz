@@ -62,7 +62,7 @@ lib/
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
   services/app_feedback.dart       # AppFeedback: haptic feedback (heartbeat, wompWomp, heavy/medium impact)
   services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
-  services/notification_service.dart # Reminder notifications: schedule/cancel by due date minus offset
+  services/notification_service.dart # Reminder notifications: schedule/cancel by due date (default at-due offset 0 when no offsets set; overdue fires immediately)
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + attachment ops
   services/showcase_notes.dart     # First-setup tutorial tasks: 6 showcase notes demonstrating app features
   services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling
@@ -217,9 +217,13 @@ Completed overdue tasks show no highlight. The shimmer overlay uses `IgnorePoint
 pass through to the `InkWell` below.
 * **Reminder notifications:** Tasks can have multiple reminder offsets (minutes before due).
 `NotificationService` schedules separate notifications for each offset at `due - offset`.
-On app startup, `NotificationService.rescheduleAll()` re-registers all reminders (Android
-discards pending alarms when the process is killed). Uses `exactAllowWhileIdle` alarm mode
-for GrapheneOS compatibility. Reminders require a specific due time (not date-only).
+Tasks with a due date notify when the time/date is reached: with no explicit offsets they
+default to a single at-due-time reminder (offset 0, via `Todo.effectiveReminders`);
+user-configured offsets take precedence. When the due moment has already passed (overdue)
+the reminder fires immediately instead of being dropped. On app startup,
+`NotificationService.rescheduleAll()` re-registers all reminders (Android discards pending
+alarms when the process is killed). Uses `exactAllowWhileIdle` alarm mode for GrapheneOS
+compatibility. Reminders require a specific due date/time (undated tasks never notify).
 On Android, native `zonedSchedule()` provides exact alarms. On Linux (and Web), where
 `zonedSchedule()` is not supported, a background poll timer checks every 30 seconds for
 due reminders and fires immediate `show()` notifications — accurate to within ~30 seconds.

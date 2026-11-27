@@ -235,10 +235,10 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 children: [
                   Row(
                     children: [
-                      if (todo.reminders.isNotEmpty)
+                      if (todo.effectiveReminders.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
-                          child: TaskReminderBadge(count: todo.reminders.length),
+                          child: TaskReminderBadge(count: todo.effectiveReminders.length),
                         ),
                       Text(
                         todo.title,
@@ -464,10 +464,10 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 children: [
                   Row(
                     children: [
-                      if (todo.reminders.isNotEmpty)
+                      if (todo.effectiveReminders.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
-                          child: TaskReminderBadge(count: todo.reminders.length),
+                          child: TaskReminderBadge(count: todo.effectiveReminders.length),
                         ),
                       Text(
                         todo.title,
