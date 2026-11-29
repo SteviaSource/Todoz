@@ -169,4 +169,26 @@ void main() {
     expect(repo.spaceHasTodos('Private'), isFalse);
     repo.dispose();
   });
+
+  test('connect() also starts the shopping lists in Todoz/einkauf', () async {
+    Directory('${tmp.path}/Todoz/einkauf').createSync(recursive: true);
+    File('${tmp.path}/Todoz/einkauf/zuhause.md')
+        .writeAsStringSync('---\ntitle: Zuhause\n---\n- [ ] Milch\n');
+    final repo = await VaultRepository.connect(tmp.path);
+    final shopping = repo.shopping;
+    if (shopping.isLoading) {
+      final done = Completer<void>();
+      void listener() {
+        if (!shopping.isLoading && !done.isCompleted) done.complete();
+      }
+      shopping.addListener(listener);
+      await done.future;
+      shopping.removeListener(listener);
+    }
+    expect(shopping.list('zuhause.md')!.contains('Milch'), isTrue);
+    await shopping.markBought('zuhause.md', 'Milch');
+    expect(File('${tmp.path}/Todoz/einkauf/zuhause.md').readAsStringSync(),
+        contains('- [x] Milch'));
+    repo.dispose();
+  });
 }

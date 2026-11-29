@@ -82,6 +82,49 @@ abstract class VaultBackend {
 
   /// Filesystem change events, when available. Polling covers the rest.
   Stream<void> get changes => const Stream.empty();
+
+  // ----------------------------------------------- generic vault folders
+  //
+  // Used by features that keep their own Markdown folder next to
+  // `Todoz/todos` (e.g. shopping lists in `Todoz/einkauf`). [folder] is a
+  // vault-relative path such as `Todoz/einkauf`; [name] is a file name.
+
+  /// Creates [folder] (and its parents) if needed.
+  Future<void> ensureFolder(String folder);
+
+  /// `.md` files directly inside [folder] (name + mtime). Empty when the
+  /// folder doesn't exist.
+  Future<List<TodoEntry>> listFolder(String folder);
+
+  Future<String> readFile(String folder, String name);
+
+  /// Writes [content] to `folder/name`, creating the file if needed.
+  Future<void> writeFile(String folder, String name, String content);
+
+  /// Deletes `folder/name`; missing files are ignored.
+  Future<void> deleteFile(String folder, String name);
+
+  /// Reads several files of [folder] in one go (`name -> content`);
+  /// unreadable files are skipped. See [readTodosBulk] for why SAF batches.
+  Future<Map<String, String>> readFilesBulk(
+    String folder,
+    List<String> names,
+  ) async {
+    final contents = <String, String>{};
+    await Future.wait(
+      names.map((name) async {
+        try {
+          contents[name] = await readFile(folder, name);
+        } catch (_) {
+          // Unreadable file: skip it.
+        }
+      }),
+    );
+    return contents;
+  }
+
+  /// Change events for [folder], when the platform supports watching.
+  Stream<void> watchFolder(String folder) => const Stream.empty();
 }
 
 /// Direct filesystem access (Linux/macOS/Windows desktop).
@@ -186,6 +229,54 @@ class LocalVaultBackend extends VaultBackend {
     if (await file.exists()) {
       await file.delete();
     }
+  }
+
+  @override
+  Future<void> ensureFolder(String folder) async {
+    await Directory('$vaultPath/$folder').create(recursive: true);
+  }
+
+  @override
+  Future<List<TodoEntry>> listFolder(String folder) async {
+    final dir = Directory('$vaultPath/$folder');
+    if (!await dir.exists()) return const [];
+    final sep = Platform.pathSeparator;
+    final out = <TodoEntry>[];
+    await for (final e in dir.list()) {
+      if (e is! File) continue;
+      final name = e.path.split(sep).last;
+      if (!name.toLowerCase().endsWith('.md') || name.startsWith('.')) continue;
+      out.add(TodoEntry(name: name, modified: (await e.stat()).modified));
+    }
+    return out;
+  }
+
+  @override
+  Future<String> readFile(String folder, String name) =>
+      File('$vaultPath/$folder/$name').readAsString();
+
+  /// Atomic: writes a hidden temp file and renames it over the target, so
+  /// Obsidian / sync tools never see a half-written note.
+  @override
+  Future<void> writeFile(String folder, String name, String content) async {
+    final dir = Directory('$vaultPath/$folder');
+    await dir.create(recursive: true);
+    final tmp = File('${dir.path}/.$name.tmp');
+    await tmp.writeAsString(content, flush: true);
+    await tmp.rename('${dir.path}/$name');
+  }
+
+  @override
+  Future<void> deleteFile(String folder, String name) async {
+    final file = File('$vaultPath/$folder/$name');
+    if (await file.exists()) await file.delete();
+  }
+
+  @override
+  Stream<void> watchFolder(String folder) {
+    final dir = Directory('$vaultPath/$folder');
+    if (!dir.existsSync()) return const Stream.empty();
+    return dir.watch();
   }
 
   /// Opens the native directory picker. Returns null when cancelled.
@@ -348,6 +439,79 @@ class SafVaultBackend extends VaultBackend {
         'id': id,
         'fileName': fileName,
       });
+
+  @override
+  Future<void> ensureFolder(String folder) =>
+      _channel.invokeMethod('ensureDir', {'uri': uriString, 'path': folder});
+
+  @override
+  Future<List<TodoEntry>> listFolder(String folder) async {
+    final List<dynamic>? raw;
+    try {
+      raw = await _channel.invokeMethod<List<dynamic>>(
+        'listDir',
+        {'uri': uriString, 'path': folder},
+      );
+    } on PlatformException catch (e) {
+      // listDir throws "folder not found" for a folder nobody created yet.
+      if ('${e.message}'.contains('folder not found')) return const [];
+      rethrow;
+    }
+    if (raw == null) return const [];
+    return [
+      for (final item in raw)
+        if (item is Map &&
+            (item['isDir'] as bool? ?? false) == false &&
+            '${item['name']}'.toLowerCase().endsWith('.md') &&
+            !'${item['name']}'.startsWith('.'))
+          TodoEntry(
+            name: item['name'] as String,
+            modified: DateTime.fromMillisecondsSinceEpoch(
+              (item['modified'] as num?)?.toInt() ?? 0,
+            ),
+          ),
+    ];
+  }
+
+  @override
+  Future<String> readFile(String folder, String name) async {
+    final content = await _channel.invokeMethod<String>(
+      'read',
+      {'uri': uriString, 'path': '$folder/$name'},
+    );
+    if (content == null) throw StateError('read returned null for $name');
+    return content;
+  }
+
+  @override
+  Future<Map<String, String>> readFilesBulk(
+    String folder,
+    List<String> names,
+  ) async {
+    if (names.isEmpty) return const {};
+    final raw = await _channel.invokeMethod<dynamic>(
+      'readAll',
+      {'uri': uriString, 'path': folder, 'names': names},
+    );
+    if (raw is! Map) return const {};
+    return {
+      for (final e in raw.entries)
+        if (e.key is String && e.value is String)
+          e.key as String: e.value as String,
+    };
+  }
+
+  @override
+  Future<void> writeFile(String folder, String name, String content) =>
+      _channel.invokeMethod('write', {
+        'uri': uriString,
+        'path': '$folder/$name',
+        'content': content,
+      });
+
+  @override
+  Future<void> deleteFile(String folder, String name) =>
+      _channel.invokeMethod('delete', {'uri': uriString, 'path': '$folder/$name'});
 
   /// Launches ACTION_OPEN_DOCUMENT_TREE. Returns null when cancelled.
   ///

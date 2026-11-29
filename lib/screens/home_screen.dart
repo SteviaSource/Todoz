@@ -18,9 +18,13 @@ class HomeScreen extends StatefulWidget {
     required this.vaultPath,
     required this.onSwitchVault,
     this.onColorChanged,
+    this.bottomNavigationBar,
   });
 
   final VaultRepository? repo;
+
+  /// Top-level NavigationBar from [AppShell]; hidden in multi-select mode.
+  final Widget? bottomNavigationBar;
   final String vaultPath;
   final VoidCallback onSwitchVault;
   final VoidCallback? onColorChanged;
@@ -265,6 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
         body: const Center(
           child: CircularProgressIndicator(),
         ),
+        bottomNavigationBar: widget.bottomNavigationBar,
       );
     }
 
@@ -339,6 +344,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 onDeleteSelected: () => _deleteSelected(widget.repo!.todos),
               )
             : null,
+        bottomNavigationBar:
+            _multiSelectMode ? null : widget.bottomNavigationBar,
         floatingActionButton: _multiSelectMode
             ? null
             : FloatingActionButton.extended(

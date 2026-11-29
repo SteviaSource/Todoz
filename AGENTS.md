@@ -8,11 +8,17 @@ Guidance for AI coding agents working in this repository.
 database**: every todo is a Markdown note with YAML frontmatter stored in
 `<vault>/Todoz/todos/` inside the user's **Obsidian vault**. Selecting the
 same vault on another device loads the same todos. There is no server.
+The app has two top-level tabs (bottom `NavigationBar`): **Tasks** and
+**Shopping** (Bring!-style shopping lists, one Markdown file per list in
+`<vault>/Todoz/einkauf/`).
 
 - Flutter 3.47.x, Dart, Material 3 dark theme only (night-mode design).
 - **Dynamic color (Material You):** the app uses the device's wallpaper-derived
   color by default via `dynamic_color` package. User can override with a preset
   swatch in Settings → Theme color. Stored in prefs key `theme_seed_color`.
+- Shopping design source: `~/Documents/FigCraft/Todoz/` (`SPEC.md`, frames
+  `png/01–14`, `B1` components/tokens/Markdown). English UI; German catalogue
+  items and category headings (they are file content).
 - Design source: `~/Downloads/todo-night-mode.figcraft`; `AppColors` in
   `lib/theme/app_theme.dart` are the **fallback** palette when dynamic color
   is unavailable and no user override is set.
@@ -60,15 +66,24 @@ Whenever you edit or modify any `.dart` file under `lib/` in this project:
 lib/
   main.dart                        # TodozApp + VaultGate + dynamic color init (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
+  models/shopping_list.dart        # ShoppingList/ShoppingItem + forgiving Markdown parser/serializer + pure name-based ops
+  models/shopping_catalogue.dart   # Built-in German catalogue (emoji, category, specs, aliases), categories, templates, "Milch 2L" spec parsing, search
   services/app_feedback.dart       # AppFeedback: haptic feedback (heartbeat, wompWomp, heavy/medium impact)
   services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
   services/notification_service.dart # Reminder notifications: schedule/cancel by due date (default at-due offset 0 when no offsets set; overdue fires immediately)
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + attachment ops
   services/showcase_notes.dart     # First-setup tutorial tasks: 6 showcase notes demonstrating app features
-  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling
+  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling; owns `shopping`
+  services/shopping_repository.dart # ChangeNotifier for Todoz/einkauf: load/poll/watch, list CRUD, item ops with re-read+merge writes
   screens/vault_selection_screen.dart # Vault picker + entrance animation (heartbeat, first setup only)
+  screens/app_shell.dart           # NavigationBar (Tasks · Shopping) + IndexedStack; passes the bar to each tab's Scaffold
   screens/home_screen.dart         # list, search, multi-select, error state, vault dialog, category management, swipe-to-switch tabs
+  screens/shopping_screen.dart     # Shopping tab: list switcher title, category grids, bought+Undo, recently bought, all done, first use
   dialogs/create_task_sheet.dart   # Fullscreen task edit page: dropdown selects, markdown preview, pending attachments
+  dialogs/shopping_add_overlay.dart # Add overlay: catalogue (empty query) / suggestions + Enter / comma quick-add
+  dialogs/shopping_sheets.dart     # Overlay frame, item edit sheet, list switcher, list settings, new-list dialog
+  widgets/shopping_tile.dart       # ItemTile (open/bought/catalogue on/off + 180 ms pressed state), CategoryHeader, EmojiSquare
+  widgets/shopping_illustration.dart # CustomPaint bag (first use / all done), ColorScheme roles only
   widgets/task_card.dart           # Dismissible card: horizontal swipe (20% threshold), haptic feedback, multi-select mode
   widgets/task_badges.dart         # Priority, due date, and attachment type badges (Link, PDF, Image)
   widgets/task_detail_sheet.dart   # Task preview bottom sheet + fullscreen dialog (swipe-up to expand)
@@ -80,10 +95,15 @@ android/app/src/main/kotlin/com/listodo/todoz/
   VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault" (copyFile, listAttachments, readAttachment, openFile, deleteAttachment)
   MainActivity.kt                  # forwards onActivityResult to the plugin
 test/
+  support/fake_vault_backend.dart # in-memory VaultBackend (no dart:io) for repository + widget tests
   app_feedback_test.dart
   app_flow_test.dart
   home_screen_test.dart
   notification_service_test.dart
+  shopping_catalogue_test.dart
+  shopping_list_markdown_test.dart
+  shopping_repository_test.dart
+  shopping_screen_test.dart
   task_badges_test.dart
   task_card_test.dart
   todo_markdown_test.dart
@@ -119,6 +139,44 @@ plain paths are still readable).
 * GrapheneOS **does** ship the SAF picker (the built-in Files app,
 `com.android.documentsui`); it must stay enabled. Without it, no app on
 the device can resolve `OPEN_DOCUMENT_TREE`.
+
+* **Shopping lists** live in `<vault>/Todoz/einkauf/<slug>.md` (slug: lowercase,
+  umlauts → ae/oe/ue/ss). Format: frontmatter `title`, `icon`, optional
+  `order: [..]` (category order); `## <Kategorie>` headings with `- [ ] [emoji] Name · spec`
+  items and optional indented `  > note` lines; `## Zuletzt gekauft` with `- [x]` items,
+  newest first, capped at 30. A bought item whose category the catalogue wouldn't
+  know keeps it as an Obsidian comment `- [x] Dübel %%Baumarkt%%`. Renaming a list
+  only changes `title:`; the file name stays.
+* **Hand-edited list files** must keep parsing: missing frontmatter (title from file
+  name), CRLF, `*`/`+` bullets, bullets without checkbox, items above any heading
+  (→ catalogue category, else Sonstiges), `- [x]` under a category (→ bought),
+  `- [ ]` under "Zuletzt gekauft" (→ open). Unknown headings stay their own category;
+  unknown frontmatter keys and free text are written back. Known category headings are
+  normalised (`## 🥕 obst & gemüse` → `## Obst & Gemüse`); sections are written in
+  `order:` / catalogue order.
+* **`ShoppingRepository` writes never clobber:** every mutation is a pure, name-based
+  `ShoppingList → ShoppingList` op. It's applied optimistically (+ `notifyListeners()`),
+  then inside a per-file write queue the file is **re-read**, the op re-applied to the
+  fresh content, and the result written. Reloads are deferred while writes are pending
+  (no flicker back). It's owned by `VaultRepository` (`repo.shopping`), polled from the
+  same 15 s loop (`shopping.pollOnce()`), plus its own debounced (1000 ms) folder watch.
+* **Generic vault folder ops on `VaultBackend`:** `ensureFolder`, `listFolder` (`.md`
+  only, hidden files skipped), `readFile`, `readFilesBulk` (SAF: one `readAll` call),
+  `writeFile` (Local: atomic temp-file + rename), `deleteFile`, `watchFolder`. SAF maps
+  them onto the existing `ensureDir`/`listDir`/`read`/`readAll`/`write`/`delete`
+  channel methods (no Kotlin changes); `listFolder` treats "folder not found" as empty.
+* **Top-level navigation:** `AppShell` = `NavigationBar` (height 80) + `IndexedStack`.
+  The bar is passed into each tab's own `Scaffold.bottomNavigationBar` (HomeScreen hides
+  it in multi-select mode). `ShoppingScreen` wraps itself in its own `ScaffoldMessenger`
+  so its "bought · Undo" SnackBar (4 s) stays on that tab. Selected list is stored in
+  prefs key `shopping_selected_list`.
+* **Shopping UI rules:** ColorScheme roles only (see SPEC token table); tiles use
+  `ShoppingTile.gridDelegate` (maxCrossAxisExtent 136 → 3 columns). Overlays use
+  `showShoppingOverlay` (same 20 px / pill / swipe-down pattern; `fullHeight: false`
+  for content-height sheets). Don't put a `LayoutBuilder` inside an `AlertDialog`
+  (intrinsic sizing throws) — `EmojiPickerRow(fitOneRow: true)` is for the settings
+  overlay only. Calls into the repository from `dispose()` must be deferred
+  (`Future(() => …)`), the tree is locked there.
 
 ## Performance & Concurrency Rules (Critical for UI Smoothness)
 
@@ -255,7 +313,13 @@ the first `notifyListeners()` callback via a `Completer`.
 
 ## Known issues (accepted for now)
 
-* None — `flutter test` passes in full (9 test files, 48 tests).
+* None — `flutter test` passes in full (13 test files, 125 tests).
+* `flutter build linux` needs `linux/data/com.listodo.todoz.{desktop,png}` and
+  `linux/data/icons/`, which `linux/CMakeLists.txt` installs but which are **not
+  committed** (they only exist in the owner's checkout) — fresh clones/worktrees fail
+  the Linux build until they're added.
+* Shopping: no voice input (the mic in the design is optional and needs a speech
+  package); swiping between lists is not implemented (design: "could come later").
 * `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
 * `dynamic_color` package: `dynamic_color: ^1.7.0` in `pubspec.yaml`.
 * `url_launcher` package: `url_launcher: ^6.3.1` in `pubspec.yaml` (for link previews).

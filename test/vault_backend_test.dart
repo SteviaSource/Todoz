@@ -47,4 +47,31 @@ void main() {
       expect(contents['two.md'], 'Second');
     });
   });
+
+  group('generic folder ops (LocalVaultBackend)', () {
+    test('ensure/list/read/write/delete in Todoz/einkauf', () async {
+      final backend = LocalVaultBackend(tmp.path);
+      expect(await backend.listFolder('Todoz/einkauf'), isEmpty);
+      await backend.ensureFolder('Todoz/einkauf');
+      expect(Directory('${tmp.path}/Todoz/einkauf').existsSync(), isTrue);
+
+      await backend.writeFile('Todoz/einkauf', 'zuhause.md', '- [ ] Milch\n');
+      File('${tmp.path}/Todoz/einkauf/notes.txt').writeAsStringSync('ignored');
+      File('${tmp.path}/Todoz/einkauf/.hidden.md').writeAsStringSync('ignored');
+      final entries = await backend.listFolder('Todoz/einkauf');
+      expect(entries.map((e) => e.name), ['zuhause.md']);
+      expect(await backend.readFile('Todoz/einkauf', 'zuhause.md'), '- [ ] Milch\n');
+
+      // Atomic overwrite leaves no temp file behind.
+      await backend.writeFile('Todoz/einkauf', 'zuhause.md', '- [ ] Brot\n');
+      expect(Directory('${tmp.path}/Todoz/einkauf').listSync().map((e) => e.path.split('/').last).toSet(),
+          {'zuhause.md', 'notes.txt', '.hidden.md'});
+      expect(await backend.readFilesBulk('Todoz/einkauf', ['zuhause.md', 'nope.md']),
+          {'zuhause.md': '- [ ] Brot\n'});
+
+      await backend.deleteFile('Todoz/einkauf', 'zuhause.md');
+      await backend.deleteFile('Todoz/einkauf', 'zuhause.md'); // missing: no throw
+      expect(await backend.listFolder('Todoz/einkauf'), isEmpty);
+    });
+  });
 }

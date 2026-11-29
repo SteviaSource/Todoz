@@ -5,7 +5,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'screens/home_screen.dart';
+import 'screens/app_shell.dart';
 import 'screens/vault_selection_screen.dart';
 import 'services/color_preferences.dart';
 import 'services/notification_service.dart';
@@ -234,7 +234,7 @@ class _VaultGateState extends State<VaultGate> {
     // loading state. This happens during normal boot (fast path) and during
     // first setup (entrance animation covers the screen).
     if (_repo == null) {
-      return HomeScreen(
+      return AppShell(
         repo: null,
         vaultPath: _vaultPath!,
         onSwitchVault: _switchVault,
@@ -242,7 +242,7 @@ class _VaultGateState extends State<VaultGate> {
       );
     }
 
-    return HomeScreen(
+    return AppShell(
       repo: _repo!,
       vaultPath: _vaultPath!,
       onSwitchVault: _switchVault,

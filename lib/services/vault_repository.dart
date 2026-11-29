@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/todo.dart';
 import '../services/notification_service.dart';
+import 'shopping_repository.dart';
 import 'vault_backend.dart';
 
 /// Loads, saves and watches todos stored as `.md` notes in the vault.
@@ -17,6 +18,10 @@ class VaultRepository extends ChangeNotifier {
   }
 
   final VaultBackend backend;
+
+  /// Shopping lists in `Todoz/einkauf/`, synced by the same poll loop.
+  late final ShoppingRepository shopping = ShoppingRepository(backend);
+
   bool _isReloading = false;
 
   Timer? _changeDebounceTimer;
@@ -62,6 +67,7 @@ class VaultRepository extends ChangeNotifier {
     // The home screen appears instantly; ListenableBuilder rebuilds when
     // the first reload completes and notifyListeners() fires.
     unawaited(repo.reload());
+    unawaited(repo.shopping.start());
     return repo;
   }
 
@@ -282,6 +288,7 @@ class VaultRepository extends ChangeNotifier {
 
   Future<void> _pollOnce() async {
       if (_disposed) return;
+      unawaited(shopping.pollOnce());
       // Use compute or microtask delay to prevent blocking frame rendering
       final snapshot = await Future.microtask(() => _snapshotSafely());
       if (_disposed || snapshot.isEmpty || snapshot == _lastSnapshot) return;
@@ -295,6 +302,7 @@ class VaultRepository extends ChangeNotifier {
     _changeDebounceTimer?.cancel();
     _watchSub?.cancel();
     _disposed = true;
+    shopping.dispose();
     super.dispose();
   }
 
