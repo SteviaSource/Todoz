@@ -94,6 +94,60 @@ void main() {
     });
   });
 
+  group('vegan & Gyoza', () {
+    const veganNames = [
+      'Tofu', 'Räuchertofu', 'Seidentofu', 'Tempeh', 'Seitan', 'Sojaschnetzel',
+      'Vegane Hackmasse', 'Vegane Burger', 'Vegane Würstchen', 'Hafermilch',
+      'Sojamilch', 'Mandelmilch', 'Erbsenmilch', 'Kokosmilch', 'Sojajoghurt',
+      'Haferjoghurt', 'Vegane Butter', 'Veganer Käse', 'Hefeflocken', 'Hummus',
+      'Falafel', 'Linsen', 'Kichererbsen', 'Kidneybohnen', 'Edamame',
+      'Vegane Gyoza', 'Agavendicksaft', 'Chiasamen', 'Leinsamen', 'Haferflocken',
+    ];
+
+    test('Gyoza is in Tiefkühl with an emoji', () {
+      final g = ShoppingCatalogue.lookup('gyoza')!;
+      expect(g.name, 'Gyoza');
+      expect(g.category, 'Tiefkühl');
+      expect(g.emoji, '🥟');
+      expect(ShoppingCatalogue.lookup('Dumplings')!.name, 'Gyoza');
+      expect(ShoppingCatalogue.search('Gyoza').first.item.name, 'Gyoza');
+    });
+
+    test('every vegan item exists, is tagged vegan and has an emoji', () {
+      for (final name in veganNames) {
+        final item = ShoppingCatalogue.lookup(name);
+        expect(item, isNotNull, reason: name);
+        expect(item!.name, name);
+        expect(item.isVegan, isTrue, reason: name);
+        expect(item.emoji, isNotEmpty, reason: name);
+        expect(ShoppingCatalogue.category(item.category), isNotNull, reason: name);
+      }
+      expect(ShoppingCatalogue.category('Vegan')!.emoji, '🌱');
+      expect(ShoppingCatalogue.itemsIn('Vegan').map((i) => i.name),
+          containsAll(['Tofu', 'Tempeh', 'Seitan', 'Hummus', 'Falafel']));
+      expect(ShoppingCatalogue.lookup('Margarine')!.name, 'Vegane Butter');
+      expect(ShoppingCatalogue.lookup('Milch')!.isVegan, isFalse);
+    });
+
+    test('names are unique', () {
+      final keys = ShoppingCatalogue.items.map((i) => ShoppingCatalogue.fold(i.name)).toList();
+      expect(keys.toSet().length, keys.length);
+    });
+
+    test('"vegan" search finds every vegan-tagged item', () {
+      final hits = ShoppingCatalogue.search('vegan', limit: 200).map((m) => m.item.name).toSet();
+      expect(hits, containsAll(veganNames));
+      expect(hits, isNot(contains('Milch')));
+      expect(hits, isNot(contains('Hackfleisch')));
+      // Name hits still beat tag-only hits.
+      final tofu = ShoppingCatalogue.search('Tofu').first;
+      expect(tofu.item.name, 'Tofu');
+      expect(tofu.isExact, isTrue);
+      expect(ShoppingCatalogue.search('veg', limit: 200).map((m) => m.item.name),
+          contains('Tempeh'));
+    });
+  });
+
   test('stripLeadingEmoji handles ZWJ sequences and plain text', () {
     expect(ShoppingCatalogue.stripLeadingEmoji('🍎 Äpfel'), ('🍎', 'Äpfel'));
     expect(ShoppingCatalogue.stripLeadingEmoji('🧑‍🍳Koch'), ('🧑‍🍳', 'Koch'));

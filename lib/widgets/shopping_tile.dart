@@ -23,7 +23,9 @@ enum ShoppingTileState {
 ///
 /// Tapping an [ShoppingTileState.open] tile shows the pressed state
 /// (`primary` + check) for 180 ms before [onTap] fires, so the "bought"
-/// moment is visible before the tile moves away.
+/// moment is visible before the tile moves away. A
+/// [ShoppingTileState.bought] tile flashes `primary` + plus the same way
+/// before it goes back onto the list.
 class ShoppingTile extends StatefulWidget {
   const ShoppingTile({
     super.key,
@@ -71,7 +73,7 @@ class _ShoppingTileState extends State<ShoppingTile> {
   void _handleTap() {
     if (widget.onTap == null) return;
     AppFeedback.light();
-    if (widget.state != ShoppingTileState.open) {
+    if (!_flashes) {
       widget.onTap!();
       return;
     }
@@ -86,6 +88,11 @@ class _ShoppingTileState extends State<ShoppingTile> {
       });
     });
   }
+
+  /// Open (→ bought) and bought (→ back on the list) tiles leave their
+  /// grid on tap, so they flash first.
+  bool get _flashes =>
+      widget.state == ShoppingTileState.open || widget.state == ShoppingTileState.bought;
 
   void _handleLongPress() {
     if (widget.onLongPress == null) return;
@@ -118,7 +125,7 @@ class _ShoppingTileState extends State<ShoppingTile> {
         color: _pressed ? scheme.primary : bg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: border,
+          side: _pressed ? BorderSide.none : border,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -178,7 +185,11 @@ class _ShoppingTileState extends State<ShoppingTile> {
                           color: scheme.onPrimary,
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(Icons.check, size: size * 0.24, color: scheme.primary),
+                        child: Icon(
+                          widget.state == ShoppingTileState.bought ? Icons.add : Icons.check,
+                          size: size * 0.24,
+                          color: scheme.primary,
+                        ),
                       ),
                     ),
                 ],

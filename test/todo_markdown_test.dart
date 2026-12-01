@@ -184,8 +184,12 @@ void main() {
     });
 
     test('overdue tasks come before non-overdue regardless of priority', () {
-      final overdueLow = make(id: 'ol', priority: TodoPriority.low, due: DateTime(2026, 10, 1));
-      final notOverdueHigh = make(id: 'nh', priority: TodoPriority.high, due: DateTime(2026, 12, 1));
+      // Relative to now: fixed dates turn "not overdue" into overdue over time.
+      final now = DateTime.now();
+      final overdueLow = make(
+          id: 'ol', priority: TodoPriority.low, due: now.subtract(const Duration(days: 60)));
+      final notOverdueHigh =
+          make(id: 'nh', priority: TodoPriority.high, due: now.add(const Duration(days: 30)));
       expect(Todo.compareForDisplay(overdueLow, notOverdueHigh), isNegative);
     });
 

@@ -19,7 +19,8 @@ Future<void> showShoppingAddOverlay(
 }
 
 /// One overlay for adding items (frames 03–05):
-/// - empty query → catalogue with category jump chips, tiles toggle on/off;
+/// - empty query → "Recently bought" quick suggestions (tap = back on the
+///   list), then the catalogue with category jump chips, tiles toggle on/off;
 /// - a query → best match (Enter adds it, with the parsed spec), other
 ///   matches, and "Create" for an own item;
 /// - a comma list → quick-add preview with per-item category pickers.
@@ -210,6 +211,48 @@ class _ShoppingAddOverlayState extends State<ShoppingAddOverlay> {
           child: CustomScrollView(
             controller: _scroll,
             slivers: [
+              if (list.bought.isNotEmpty) ...[
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  sliver: SliverToBoxAdapter(
+                    child: SizedBox(
+                      key: const Key('shopping-add-recent'),
+                      height: 30,
+                      child: Row(
+                        children: [
+                          Icon(Icons.history_rounded, size: 16, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 8),
+                          Text('Recently bought',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: ShoppingTile.gridDelegate,
+                    itemCount: list.bought.length,
+                    itemBuilder: (context, i) {
+                      final item = list.bought[i];
+                      return RepaintBoundary(
+                        child: ShoppingTile(
+                          key: ValueKey('recent-${item.key}'),
+                          name: item.name,
+                          emoji: item.displayEmoji,
+                          spec: item.spec,
+                          state: ShoppingTileState.catalogueOff,
+                          onTap: () => repo.markOpen(list.fileName, item.name),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
               for (final c in categories) ...[
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -294,7 +337,8 @@ class _ShoppingAddOverlayState extends State<ShoppingAddOverlay> {
 
   _Suggestion _suggest(ShoppingList list) {
     final parsed = ShoppingCatalogue.parseEntry(_query.text);
-    final matches = ShoppingCatalogue.search(parsed.name, extra: repo.ownItems);
+    // Room for broad queries like "vegan" (tag matches).
+    final matches = ShoppingCatalogue.search(parsed.name, extra: repo.ownItems, limit: 40);
     final top = matches.isNotEmpty && matches.first.isStrong ? matches.first : null;
     final key = ShoppingCatalogue.fold(parsed.name);
     if (top != null) {
@@ -304,7 +348,7 @@ class _ShoppingAddOverlayState extends State<ShoppingAddOverlay> {
         spec: parsed.spec,
         category: top.item.category,
         custom: false,
-        others: [for (final m in matches.skip(1).take(9)) m.item],
+        others: [for (final m in matches.skip(1).take(30)) m.item],
         typedName: parsed.name,
       );
     }
@@ -314,7 +358,7 @@ class _ShoppingAddOverlayState extends State<ShoppingAddOverlay> {
       spec: parsed.spec,
       category: _pickedCategory[key] ?? ShoppingCatalogue.fallbackCategory,
       custom: true,
-      others: [for (final m in matches.take(9)) m.item],
+      others: [for (final m in matches.take(30)) m.item],
       typedName: parsed.name,
     );
   }

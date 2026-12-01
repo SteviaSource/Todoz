@@ -19,9 +19,13 @@ class HomeScreen extends StatefulWidget {
     required this.onSwitchVault,
     this.onColorChanged,
     this.bottomNavigationBar,
+    this.onSwipePastEnd,
   });
 
   final VaultRepository? repo;
+
+  /// Left swipe on the last space tab (AppShell: go to Shopping).
+  final VoidCallback? onSwipePastEnd;
 
   /// Top-level NavigationBar from [AppShell]; hidden in multi-select mode.
   final Widget? bottomNavigationBar;
@@ -330,6 +334,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedIds: _selectedIds,
                 onLongPress: _enterMultiSelectMode,
                 onToggleSelection: _toggleSelection,
+                onSwipePastEnd: widget.onSwipePastEnd,
               );
             },
           ),
@@ -408,6 +413,7 @@ class _TabbedBody extends StatefulWidget {
     required this.selectedIds,
     required this.onLongPress,
     required this.onToggleSelection,
+    this.onSwipePastEnd,
   });
 
   final List<String> spaces;
@@ -429,6 +435,7 @@ class _TabbedBody extends StatefulWidget {
   final Set<String> selectedIds;
   final ValueChanged<String> onLongPress;
   final ValueChanged<String> onToggleSelection;
+  final VoidCallback? onSwipePastEnd;
 
   @override
   State<_TabbedBody> createState() => _TabbedBodyState();
@@ -506,16 +513,22 @@ class _TabbedBodyState extends State<_TabbedBody> with TickerProviderStateMixin 
           const SizedBox(height: 16),
           Expanded(
             child: GestureDetector(
+              key: const Key('tasks-swipe-area'),
+              behavior: HitTestBehavior.opaque,
               onHorizontalDragEnd: (details) {
-                if (!widget.multiSelectMode && widget.spaces.isNotEmpty) {
-                  if (details.velocity.pixelsPerSecond.dx > 300) {
-                    // Swipe right → previous tab
-                    final newIndex = (_tabs.index - 1).clamp(0, widget.spaces.length - 1);
-                    _tabs.animateTo(newIndex);
-                  } else if (details.velocity.pixelsPerSecond.dx < -300) {
+                if (widget.multiSelectMode) return;
+                final dx = details.velocity.pixelsPerSecond.dx;
+                final last = widget.spaces.length - 1;
+                if (dx > 300 && widget.spaces.isNotEmpty) {
+                  // Swipe right → previous tab
+                  _tabs.animateTo((_tabs.index - 1).clamp(0, last));
+                } else if (dx < -300) {
+                  if (widget.spaces.isEmpty || _tabs.index >= last) {
+                    // Swipe left past the last tab → Shopping
+                    widget.onSwipePastEnd?.call();
+                  } else {
                     // Swipe left → next tab
-                    final newIndex = (_tabs.index + 1).clamp(0, widget.spaces.length - 1);
-                    _tabs.animateTo(newIndex);
+                    _tabs.animateTo(_tabs.index + 1);
                   }
                 }
               },

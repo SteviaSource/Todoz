@@ -14,18 +14,28 @@ import '../widgets/shopping_tile.dart';
 
 /// The Shopping tab (frames 01, 02, 10, 11).
 ///
-/// Owns its own [ScaffoldMessenger] so the "bought · Undo" SnackBar stays
-/// on this tab and the FAB rides above it.
+/// Buying and re-adding items is silent (no SnackBars): the tile's own
+/// pressed state is the feedback. Save errors show as `lastError` text.
+///
+/// Horizontal swipes move between lists like the Tasks space tabs; a
+/// right swipe on the first list calls [onSwipeBack] (back to Tasks).
 class ShoppingScreen extends StatefulWidget {
   const ShoppingScreen({
     super.key,
     required this.repo,
     this.bottomNavigationBar,
+    this.onSwipeBack,
   });
 
   /// Null while the vault is still connecting.
   final ShoppingRepository? repo;
   final Widget? bottomNavigationBar;
+
+  /// Right swipe on the first list (or with no list yet).
+  final VoidCallback? onSwipeBack;
+
+  /// Fling speed (px/s) that counts as a page swipe, same as the Tasks tabs.
+  static const swipeVelocity = 300.0;
 
   static const selectedListPrefsKey = 'shopping_selected_list';
 
@@ -34,9 +44,7 @@ class ShoppingScreen extends StatefulWidget {
 }
 
 class _ShoppingScreenState extends State<ShoppingScreen> {
-  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   String? _selected;
-  bool _boughtExpanded = false;
   int _templateIndex = 0;
 
   @override
@@ -58,10 +66,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
   }
 
   Future<void> _select(String fileName) async {
-    setState(() {
-      _selected = fileName;
-      _boughtExpanded = false;
-    });
+    setState(() => _selected = fileName);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(ShoppingScreen.selectedListPrefsKey, fileName);
@@ -76,30 +81,35 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
 
   // ------------------------------------------------------------ actions
 
-  void _markBought(ShoppingRepository repo, ShoppingList list, ShoppingItem item) {
-    unawaited(repo.markBought(list.fileName, item.name));
-    final messenger = _messengerKey.currentState;
-    if (messenger == null) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 4),
-        content: Row(
-          children: [
-            Text(item.displayEmoji, style: const TextStyle(fontSize: 18)),
-            const SizedBox(width: 12),
-            Expanded(child: Text('${item.name} bought', overflow: TextOverflow.ellipsis)),
-          ],
-        ),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            AppFeedback.light();
-            repo.markOpen(list.fileName, item.name);
-          },
-        ),
-      ),
-    );
+  void _markBought(ShoppingRepository repo, ShoppingList list, ShoppingItem item) =>
+      unawaited(repo.markBought(list.fileName, item.name));
+
+  void _reAdd(ShoppingRepository repo, ShoppingList list, ShoppingItem item) =>
+      unawaited(repo.markOpen(list.fileName, item.name));
+
+  /// Page swipe: next/previous list, or back to Tasks from the first one.
+  void _onHorizontalDragEnd(DragEndDetails details) {
+    final dx = details.velocity.pixelsPerSecond.dx;
+    if (dx.abs() <= ShoppingScreen.swipeVelocity) return;
+    final repo = widget.repo;
+    final lists = repo == null || repo.isLoading ? const <ShoppingList>[] : repo.lists;
+    final current = repo == null ? null : _current(repo);
+    final i = current == null ? -1 : lists.indexWhere((l) => l.fileName == current.fileName);
+    if (dx < 0) {
+      // Swipe left → next list.
+      if (i >= 0 && i < lists.length - 1) {
+        AppFeedback.selection();
+        _select(lists[i + 1].fileName);
+      }
+    } else {
+      // Swipe right → previous list, or back to Tasks.
+      if (i > 0) {
+        AppFeedback.selection();
+        _select(lists[i - 1].fileName);
+      } else {
+        widget.onSwipeBack?.call();
+      }
+    }
   }
 
   Future<void> _openSwitcher(ShoppingRepository repo, ShoppingList current) async {
@@ -155,26 +165,32 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
   @override
   Widget build(BuildContext context) {
     final repo = widget.repo;
-    return ScaffoldMessenger(
-      key: _messengerKey,
-      child: repo == null
-          ? Scaffold(
-              appBar: AppBar(title: const Text('Shopping')),
-              body: const Center(child: CircularProgressIndicator()),
-              bottomNavigationBar: widget.bottomNavigationBar,
-            )
-          : ListenableBuilder(
-              listenable: repo,
-              builder: (context, _) => _build(context, repo),
-            ),
-    );
+    return repo == null
+        ? Scaffold(
+            appBar: AppBar(title: const Text('Shopping')),
+            body: _swipeable(const Center(child: CircularProgressIndicator())),
+            bottomNavigationBar: widget.bottomNavigationBar,
+          )
+        : ListenableBuilder(
+            listenable: repo,
+            builder: (context, _) => _build(context, repo),
+          );
   }
+
+  /// Wraps a body so horizontal flings switch lists / go back to Tasks.
+  /// Opaque so empty areas swipe too; inner horizontal drags win.
+  Widget _swipeable(Widget child) => GestureDetector(
+        key: const Key('shopping-swipe-area'),
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragEnd: _onHorizontalDragEnd,
+        child: child,
+      );
 
   Widget _build(BuildContext context, ShoppingRepository repo) {
     if (repo.isLoading) {
       return Scaffold(
         appBar: AppBar(title: const Text('Shopping')),
-        body: const Center(child: CircularProgressIndicator()),
+        body: _swipeable(const Center(child: CircularProgressIndicator())),
         bottomNavigationBar: widget.bottomNavigationBar,
       );
     }
@@ -182,7 +198,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     if (list == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Shopping')),
-        body: _firstUse(context, repo),
+        body: _swipeable(_firstUse(context, repo)),
         bottomNavigationBar: widget.bottomNavigationBar,
       );
     }
@@ -198,7 +214,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: SafeArea(child: _listBody(context, repo, list)),
+      body: SafeArea(child: _swipeable(_listBody(context, repo, list))),
       floatingActionButton: FloatingActionButton.extended(
         elevation: 0,
         onPressed: () {
@@ -236,7 +252,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                   hasNote: item.hasNote,
                   state: bought ? ShoppingTileState.bought : ShoppingTileState.open,
                   onTap: bought
-                      ? () => repo.markOpen(list.fileName, item.name)
+                      ? () => _reAdd(repo, list, item)
                       : () => _markBought(repo, list, item),
                   onLongPress: bought
                       ? null
@@ -258,10 +274,17 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
         ),
     ];
 
-    if (categories.isEmpty) {
+    if (categories.isEmpty && list.bought.isEmpty) {
       slivers.add(SliverFillRemaining(
         hasScrollBody: false,
-        child: _allDone(context, list),
+        child: _emptyList(context, list),
+      ));
+    } else if (categories.isEmpty) {
+      // Empty list with history: a compact "All done" so the bought
+      // tiles sit near the top, ready to tap back onto the list.
+      slivers.add(SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        sliver: SliverToBoxAdapter(child: _AllDoneBanner(list: list)),
       ));
     } else {
       final n = list.openCount;
@@ -304,17 +327,17 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     }
 
     if (list.bought.isNotEmpty) {
-      slivers.add(SliverPadding(
-        padding: pad,
-        sliver: SliverToBoxAdapter(
-          child: _RecentlyBoughtHeader(
-            count: list.bought.length,
-            expanded: _boughtExpanded,
-            onTap: () => setState(() => _boughtExpanded = !_boughtExpanded),
+      slivers
+        ..add(SliverPadding(
+          padding: pad,
+          sliver: SliverToBoxAdapter(
+            child: _RecentlyBoughtHeader(
+              count: list.bought.length,
+              divider: categories.isNotEmpty,
+            ),
           ),
-        ),
-      ));
-      if (_boughtExpanded) slivers.add(grid(list.bought, bought: true));
+        ))
+        ..add(grid(list.bought, bought: true));
     }
     // Room for the FAB.
     slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 96)));
@@ -325,27 +348,25 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     );
   }
 
-  Widget _allDone(BuildContext context, ShoppingList list) {
+  /// Big empty state for a list that has never been used.
+  Widget _emptyList(BuildContext context, ShoppingList list) {
     final scheme = Theme.of(context).colorScheme;
-    final wasUsed = list.bought.isNotEmpty;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ShoppingIllustration(done: wasUsed),
+            const ShoppingIllustration(),
             const SizedBox(height: 24),
-            Text(
-              wasUsed ? 'All done!' : 'Nothing on the list yet',
+            const Text(
+              'Nothing on the list yet',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             Text(
-              wasUsed
-                  ? 'Everything on ${list.title} is in the bag.\nNice work.'
-                  : 'Tap “Add items” to fill ${list.title}.',
+              'Tap “Add items” to fill ${list.title}.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant, height: 1.4),
             ),
@@ -468,44 +489,92 @@ class _ListTitle extends StatelessWidget {
 }
 
 class _RecentlyBoughtHeader extends StatelessWidget {
-  const _RecentlyBoughtHeader({
-    required this.count,
-    required this.expanded,
-    required this.onTap,
-  });
+  const _RecentlyBoughtHeader({required this.count, this.divider = true});
 
   final int count;
-  final bool expanded;
-  final VoidCallback onTap;
+  final bool divider;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Column(
+      key: const Key('shopping-recently-bought'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(height: 1, color: scheme.outlineVariant),
-        InkWell(
-          key: const Key('shopping-recently-bought'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Icon(Icons.undo_rounded, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 12),
-                const Text('Recently bought',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                const SizedBox(width: 12),
-                Text('$count', style: TextStyle(color: scheme.outline, fontSize: 15)),
-                const Spacer(),
-                Icon(expanded ? Icons.expand_less : Icons.expand_more,
-                    color: scheme.onSurfaceVariant),
-              ],
-            ),
+        if (divider) Divider(height: 1, color: scheme.outlineVariant),
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 10),
+          child: Row(
+            children: [
+              Icon(Icons.history_rounded, size: 20, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 10),
+              const Text('Recently bought',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              const SizedBox(width: 10),
+              Text('$count', style: TextStyle(color: scheme.outline, fontSize: 15)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Tap to add again',
+                  maxLines: 1,
+                  textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: scheme.outline, fontSize: 13),
+                ),
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Compact "All done" header shown above "Recently bought" when every
+/// item on a used list is in the bag.
+class _AllDoneBanner extends StatelessWidget {
+  const _AllDoneBanner({required this.list});
+
+  final ShoppingList list;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('shopping-all-done'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle_rounded, size: 32, color: scheme.onSecondaryContainer),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('All done!',
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSecondaryContainer)),
+                const SizedBox(height: 2),
+                Text(
+                  'Everything on ${list.title} is in the bag.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: scheme.onSecondaryContainer.withValues(alpha: 0.8)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:todoz/screens/app_shell.dart';
 import 'package:todoz/screens/shopping_screen.dart';
 import 'package:todoz/services/shopping_repository.dart';
 import 'package:todoz/theme/app_theme.dart';
+import 'package:todoz/widgets/shopping_illustration.dart';
 import 'package:todoz/widgets/shopping_tile.dart';
 
 import 'support/fake_vault_backend.dart';
@@ -72,7 +73,7 @@ void main() {
     expect(find.text('Add items'), findsOneWidget);
   });
 
-  testWidgets('list: grid per category, tap = bought + Undo', (tester) async {
+  testWidgets('list: grid per category, tap = bought, no SnackBar', (tester) async {
     backend.externalWrite(folder, 'zuhause.md', zuhause);
     await pumpScreen(tester);
 
@@ -81,40 +82,117 @@ void main() {
     expect(find.text('Obst & Gemüse'), findsOneWidget);
     expect(find.text('2 L'), findsOneWidget);
     expect(find.byIcon(Icons.description_outlined), findsOneWidget); // note glyph
-    expect(find.text('Recently bought'), findsOneWidget);
-    expect(find.text('Brot'), findsNothing); // collapsed
 
     await tester.tap(find.text('Bananen'));
     await tester.pump(); // pressed state
     expect(find.byIcon(Icons.check), findsOneWidget);
     await tester.pump(ShoppingTile.pressedDuration);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Bananen bought'), findsOneWidget);
     expect(file('zuhause.md'), contains('## Zuletzt gekauft\n- [x] Bananen\n- [x] Brot'));
-
-    await tester.tap(find.text('Undo'));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(file('zuhause.md'), contains('## Obst & Gemüse\n- [ ] Tomaten\n  > die kleinen\n- [ ] Bananen'));
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('Undo'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
+    expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('recently bought expands; tapping a bought tile restores it', (tester) async {
+  testWidgets('recently bought is always open; tap re-adds at once, silently', (tester) async {
     backend.externalWrite(folder, 'zuhause.md', zuhause);
     await pumpScreen(tester);
-    await tester.tap(find.byKey(const Key('shopping-recently-bought')));
-    await tester.pump();
+    expect(find.text('Recently bought'), findsOneWidget);
+    expect(find.text('Tap to add again'), findsOneWidget);
+    // No collapse toggle: the bought tiles are there without any tap.
+    expect(find.text('Brot'), findsOneWidget);
+    expect(
+      find.descendant(
+          of: find.byKey(const Key('shopping-recently-bought')),
+          matching: find.byIcon(Icons.expand_more)),
+      findsNothing,
+    );
+    // Same tile size as the open items.
+    expect(tester.getSize(find.ancestor(of: find.text('Brot'), matching: find.byType(ShoppingTile))),
+        tester.getSize(find.ancestor(of: find.text('Bananen'), matching: find.byType(ShoppingTile))));
+
     await tester.ensureVisible(find.text('Brot'));
     await tester.tap(find.text('Brot'));
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(); // pressed flash with a plus
+    expect(find.byIcon(Icons.add), findsWidgets);
+    await tester.pump(ShoppingTile.pressedDuration);
+    await tester.pump(const Duration(milliseconds: 500));
     expect(file('zuhause.md'), isNot(contains('Zuletzt gekauft')));
     expect(file('zuhause.md'), contains('## Brot & Backwaren\n- [ ] Brot'));
+    expect(find.text('Recently bought'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('all done when nothing is open', (tester) async {
-    backend.externalWrite(folder, 'zuhause.md', '---\ntitle: Zuhause\n---\n## Zuletzt gekauft\n- [x] Brot\n');
+  testWidgets('empty list with history: compact All done, Recently bought near the top',
+      (tester) async {
+    backend.externalWrite(folder, 'zuhause.md',
+        '---\ntitle: Zuhause\n---\n## Zuletzt gekauft\n- [x] Brot\n- [x] Milch\n');
     await pumpScreen(tester);
+    expect(find.byKey(const Key('shopping-all-done')), findsOneWidget);
     expect(find.text('All done!'), findsOneWidget);
-    expect(find.text('Everything on Zuhause is in the bag.\nNice work.'), findsOneWidget);
+    expect(find.text('Everything on Zuhause is in the bag.'), findsOneWidget);
+    expect(find.byType(ShoppingIllustration), findsNothing);
+    final header = tester.getTopLeft(find.byKey(const Key('shopping-recently-bought')));
+    expect(header.dy, lessThan(260));
+    expect(find.text('Brot'), findsOneWidget);
+    expect(find.text('Milch'), findsOneWidget);
+
+    await tester.tap(find.text('Milch'));
+    await tester.pump(ShoppingTile.pressedDuration);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(file('zuhause.md'), contains('- [ ] Milch'));
+    expect(find.byKey(const Key('shopping-all-done')), findsNothing);
+    expect(find.text('Recently bought'), findsOneWidget);
+  });
+
+  testWidgets('never-used empty list keeps the big empty state', (tester) async {
+    backend.externalWrite(folder, 'zuhause.md', '---\ntitle: Zuhause\n---\n');
+    await pumpScreen(tester);
+    expect(find.text('Nothing on the list yet'), findsOneWidget);
+    expect(find.byType(ShoppingIllustration), findsOneWidget);
+    expect(find.text('Recently bought'), findsNothing);
+  });
+
+  testWidgets('swipe moves between lists; right on the first list goes back', (tester) async {
+    var back = 0;
+    backend.externalWrite(folder, 'a-zuhause.md', zuhause);
+    backend.externalWrite(folder, 'b-party.md', '---\ntitle: Party\nicon: 🎉\n---\n## Getränke\n- [ ] Cola\n');
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    await repo.start();
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(),
+      home: ShoppingScreen(repo: repo, onSwipeBack: () => back++),
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+    String title() => tester
+        .widgetList<Text>(find.descendant(
+            of: find.byKey(const Key('shopping-list-title')), matching: find.byType(Text)))
+        .map((t) => t.data)
+        .join(' ');
+    final first = title();
+    final firstIsZuhause = first.contains('Zuhause');
+
+    Future<void> fling(double dx) async {
+      final area = tester.getRect(find.byKey(const Key('shopping-swipe-area')));
+      await tester.flingFrom(area.bottomCenter - const Offset(0, 140), Offset(dx, 0), 1500);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await fling(-300);
+    expect(title(), isNot(first));
+    expect(title(), contains(firstIsZuhause ? 'Party' : 'Zuhause'));
+    await fling(-300); // last list: stays
+    expect(title(), isNot(first));
+    expect(back, 0);
+    await fling(300);
+    expect(title(), first);
+    expect(back, 0);
+    await fling(300); // first list → back to Tasks
+    expect(back, 1);
+    expect(title(), first);
   });
 
   group('add overlay', () {
@@ -141,6 +219,41 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Add to Zuhause'), findsNothing);
+    });
+
+    testWidgets('recently bought are quick suggestions at the top', (tester) async {
+      await openAdd(tester);
+      expect(find.byKey(const Key('shopping-add-recent')), findsOneWidget);
+      final recent = find.byKey(const ValueKey('recent-brot'));
+      expect(recent, findsOneWidget);
+      // Above the first catalogue category.
+      expect(tester.getTopLeft(recent).dy,
+          lessThan(tester.getTopLeft(find.byKey(const ValueKey('cat-Äpfel'))).dy));
+      await tester.tap(recent);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(file('zuhause.md'), contains('- [ ] Brot'));
+      expect(find.byKey(const Key('shopping-add-recent')), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('"vegan" lists the vegan catalogue; adding stays silent', (tester) async {
+      await openAdd(tester);
+      await tester.enterText(find.byKey(const Key('shopping-add-field')), 'vegan');
+      await tester.pump();
+      for (final name in ['Tofu', 'Tempeh', 'Seitan', 'Sojamilch']) {
+        expect(find.byKey(ValueKey('match-$name')), findsOneWidget, reason: name);
+      }
+      await tester.tap(find.byKey(const ValueKey('match-Tofu')));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(file('zuhause.md'), contains('## Vegan\n- [ ] Tofu'));
+      expect(find.byType(SnackBar), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('shopping-add-field')), 'Gyoza');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('shopping-best-match')));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(file('zuhause.md'), contains('## Tiefkühl\n- [ ] Gyoza'));
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('suggestions: Enter adds the best match with its spec', (tester) async {

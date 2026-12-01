@@ -71,6 +71,16 @@ class VaultRepository extends ChangeNotifier {
     return repo;
   }
 
+  /// A repository over an in-memory backend (widget tests): same start-up
+  /// as [connect], minus the folder creation and backend choice.
+  @visibleForTesting
+  static VaultRepository forBackend(VaultBackend backend) {
+    final repo = VaultRepository._(backend);
+    unawaited(repo.reload());
+    unawaited(repo.shopping.start());
+    return repo;
+  }
+
   static VaultBackend _backendFor(String vaultRef) =>
       vaultRef.startsWith('content://')
           ? SafVaultBackend(vaultRef)

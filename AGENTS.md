@@ -67,22 +67,22 @@ lib/
   main.dart                        # TodozApp + VaultGate + dynamic color init (prefs key 'vault_path')
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
   models/shopping_list.dart        # ShoppingList/ShoppingItem + forgiving Markdown parser/serializer + pure name-based ops
-  models/shopping_catalogue.dart   # Built-in German catalogue (emoji, category, specs, aliases), categories, templates, "Milch 2L" spec parsing, search
+  models/shopping_catalogue.dart   # Built-in German catalogue (emoji, category, specs, aliases, tags e.g. vegan), categories incl. Vegan, templates, "Milch 2L" spec parsing, search
   services/app_feedback.dart       # AppFeedback: haptic feedback (heartbeat, wompWomp, heavy/medium impact)
   services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
   services/notification_service.dart # Reminder notifications: schedule/cancel by due date (default at-due offset 0 when no offsets set; overdue fires immediately)
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + attachment ops
   services/showcase_notes.dart     # First-setup tutorial tasks: 6 showcase notes demonstrating app features
-  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling; owns `shopping`
+  services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling; owns `shopping`; `forBackend()` for widget tests
   services/shopping_repository.dart # ChangeNotifier for Todoz/einkauf: load/poll/watch, list CRUD, item ops with re-read+merge writes
   screens/vault_selection_screen.dart # Vault picker + entrance animation (heartbeat, first setup only)
-  screens/app_shell.dart           # NavigationBar (Tasks · Shopping) + IndexedStack; passes the bar to each tab's Scaffold
-  screens/home_screen.dart         # list, search, multi-select, error state, vault dialog, category management, swipe-to-switch tabs
-  screens/shopping_screen.dart     # Shopping tab: list switcher title, category grids, bought+Undo, recently bought, all done, first use
+  screens/app_shell.dart           # NavigationBar (Tasks · Shopping) + IndexedStack; passes the bar to each tab's Scaffold; swipe Tasks ↔ Shopping
+  screens/home_screen.dart         # list, search, multi-select, error state, vault dialog, category management, swipe-to-switch tabs (past the last → Shopping)
+  screens/shopping_screen.dart     # Shopping tab: list switcher title, category grids, silent buy/re-add, always-open recently bought, compact all done, swipe between lists, first use
   dialogs/create_task_sheet.dart   # Fullscreen task edit page: dropdown selects, markdown preview, pending attachments
-  dialogs/shopping_add_overlay.dart # Add overlay: catalogue (empty query) / suggestions + Enter / comma quick-add
+  dialogs/shopping_add_overlay.dart # Add overlay: recently bought + catalogue (empty query) / suggestions + Enter / comma quick-add
   dialogs/shopping_sheets.dart     # Overlay frame, item edit sheet, list switcher, list settings, new-list dialog
-  widgets/shopping_tile.dart       # ItemTile (open/bought/catalogue on/off + 180 ms pressed state), CategoryHeader, EmojiSquare
+  widgets/shopping_tile.dart       # ItemTile (open/bought/catalogue on/off + 180 ms pressed flash: check on open, plus on bought), CategoryHeader, EmojiSquare
   widgets/shopping_illustration.dart # CustomPaint bag (first use / all done), ColorScheme roles only
   widgets/task_card.dart           # Dismissible card: horizontal swipe (20% threshold), haptic feedback, multi-select mode
   widgets/task_badges.dart         # Priority, due date, and attachment type badges (Link, PDF, Image)
@@ -98,6 +98,7 @@ test/
   support/fake_vault_backend.dart # in-memory VaultBackend (no dart:io) for repository + widget tests
   app_feedback_test.dart
   app_flow_test.dart
+  app_shell_swipe_test.dart        # swipe Tasks tabs ↔ Shopping lists, card swipes win
   home_screen_test.dart
   notification_service_test.dart
   shopping_catalogue_test.dart
@@ -167,9 +168,31 @@ the device can resolve `OPEN_DOCUMENT_TREE`.
   channel methods (no Kotlin changes); `listFolder` treats "folder not found" as empty.
 * **Top-level navigation:** `AppShell` = `NavigationBar` (height 80) + `IndexedStack`.
   The bar is passed into each tab's own `Scaffold.bottomNavigationBar` (HomeScreen hides
-  it in multi-select mode). `ShoppingScreen` wraps itself in its own `ScaffoldMessenger`
-  so its "bought · Undo" SnackBar (4 s) stays on that tab. Selected list is stored in
-  prefs key `shopping_selected_list`.
+  it in multi-select mode). Selected list is stored in prefs key `shopping_selected_list`.
+* **Swipe navigation (Tasks ↔ Shopping):** the Tasks list area is a
+  `GestureDetector(onHorizontalDragEnd, opaque)` with the 300 px/s fling threshold; a left
+  fling on the **last** space tab (or with no spaces) calls `HomeScreen.onSwipePastEnd`
+  → AppShell shows Shopping. `ShoppingScreen` wraps every body (loading, first use, list)
+  in the same kind of detector (`Key('shopping-swipe-area')`): left/right flings move to
+  the next/previous list (order of `repo.lists`, persisted like a switcher pick), a right
+  fling on the first list calls `onSwipeBack` → Tasks (its tab index is kept by the
+  IndexedStack). Shopping has no TabController. Inner horizontal drags (task card
+  `Dismissible`) still win the gesture arena — don't wrap the cards' parent in anything
+  that claims horizontal drags earlier. No swipe in multi-select mode.
+* **Shopping is silent:** no SnackBars when buying an item, re-adding one or adding from
+  the overlay (owner feedback). Tile flash + haptics are the feedback; save failures show
+  as `repo.lastError` text above the list.
+* **Recently bought** is always expanded (no toggle) and uses the same grid/tile size as
+  open items; tapping a bought tile flashes a plus and puts it straight back on the list.
+  When the list has no open items but has history, a compact "All done!" banner
+  (`Key('shopping-all-done')`) sits at the top with Recently bought right below; the big
+  illustration is only for a list that was never used. The add overlay (empty query)
+  shows Recently bought tiles above the catalogue (`Key('shopping-add-recent')`).
+* **Catalogue tags:** `CatalogueItem.tags` (e.g. `ShoppingCatalogue.veganTag`); a query
+  that prefixes a tag (≥ 3 chars) scores `scoreTag` (65, below name hits), so "vegan"
+  lists all vegan items. The overlay searches with `limit: 40` and shows up to 30 extra
+  matches. Category `Vegan` 🌱 holds meat/dairy substitutes; plant milks/yoghurts stay in
+  Milch & Käse, pulses/seeds in Vorrat, Gyoza/vegane Gyoza/Edamame in Tiefkühl.
 * **Shopping UI rules:** ColorScheme roles only (see SPEC token table); tiles use
   `ShoppingTile.gridDelegate` (maxCrossAxisExtent 136 → 3 columns). Overlays use
   `showShoppingOverlay` (same 20 px / pill / swipe-down pattern; `fullHeight: false`
@@ -313,13 +336,13 @@ the first `notifyListeners()` callback via a `Completer`.
 
 ## Known issues (accepted for now)
 
-* None — `flutter test` passes in full (13 test files, 125 tests).
+* None — `flutter test` passes in full (14 test files, 135 tests).
 * `flutter build linux` needs `linux/data/com.listodo.todoz.{desktop,png}` and
   `linux/data/icons/`, which `linux/CMakeLists.txt` installs but which are **not
   committed** (they only exist in the owner's checkout) — fresh clones/worktrees fail
   the Linux build until they're added.
 * Shopping: no voice input (the mic in the design is optional and needs a speech
-  package); swiping between lists is not implemented (design: "could come later").
+  package).
 * `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
 * `dynamic_color` package: `dynamic_color: ^1.7.0` in `pubspec.yaml`.
 * `url_launcher` package: `url_launcher: ^6.3.1` in `pubspec.yaml` (for link previews).

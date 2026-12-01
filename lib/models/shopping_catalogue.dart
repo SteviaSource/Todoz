@@ -22,6 +22,7 @@ class CatalogueItem {
     this.category, {
     this.specs = const [],
     this.aliases = const [],
+    this.tags = const [],
   });
 
   final String name;
@@ -33,6 +34,11 @@ class CatalogueItem {
 
   /// Other words people type for the same thing ("Klopapier").
   final List<String> aliases;
+
+  /// Search tags ("vegan"): a query matching a tag finds the item.
+  final List<String> tags;
+
+  bool get isVegan => tags.contains(ShoppingCatalogue.veganTag);
 }
 
 /// The result of parsing a quick-add entry like `Milch 2L`.
@@ -75,6 +81,11 @@ class ShoppingCatalogue {
 
   static const scoreExact = 100;
   static const scorePrefix = 80;
+  static const scoreTag = 65;
+
+  /// Tag for plant-based items; searching "vegan" lists them all.
+  static const veganTag = 'vegan';
+  static const _v = [veganTag];
 
   /// Default category order (the walk through a typical German supermarket).
   static const categories = <ShoppingCategory>[
@@ -82,6 +93,7 @@ class ShoppingCatalogue {
     ShoppingCategory('Brot & Backwaren', '🥖'),
     ShoppingCategory('Milch & Käse', '🧀'),
     ShoppingCategory('Fleisch & Fisch', '🐟'),
+    ShoppingCategory('Vegan', '🌱'),
     ShoppingCategory('Vorrat', '🫙'),
     ShoppingCategory('Getränke', '🧃'),
     ShoppingCategory('Süßes & Snacks', '🍫'),
@@ -155,7 +167,21 @@ class ShoppingCatalogue {
     CatalogueItem('Milch', '🥛', 'Milch & Käse',
         specs: ['1 L', '2 L', 'Bio', 'Laktosefrei', 'H-Milch']),
     CatalogueItem('Hafermilch', '🥛', 'Milch & Käse',
-        specs: ['1 L', '2 L', 'Barista'], aliases: ['Haferdrink']),
+        specs: ['1 L', '2 L', 'Barista'], aliases: ['Haferdrink'], tags: _v),
+    CatalogueItem('Sojamilch', '🥛', 'Milch & Käse',
+        specs: ['1 L', 'ungesüßt'], aliases: ['Sojadrink'], tags: _v),
+    CatalogueItem('Mandelmilch', '🥛', 'Milch & Käse',
+        specs: ['1 L', 'ungesüßt'], aliases: ['Mandeldrink'], tags: _v),
+    CatalogueItem('Erbsenmilch', '🥛', 'Milch & Käse',
+        specs: ['1 L'], aliases: ['Erbsendrink'], tags: _v),
+    CatalogueItem('Sojajoghurt', '🥣', 'Milch & Käse',
+        specs: ['500 g', 'Natur'], aliases: ['Sojagurt'], tags: _v),
+    CatalogueItem('Haferjoghurt', '🥣', 'Milch & Käse',
+        specs: ['400 g', 'Natur'], aliases: ['Hafergurt'], tags: _v),
+    CatalogueItem('Vegane Butter', '🧈', 'Milch & Käse',
+        specs: ['250 g'], aliases: ['Margarine', 'Pflanzenbutter'], tags: _v),
+    CatalogueItem('Veganer Käse', '🧀', 'Milch & Käse',
+        specs: ['gerieben', 'Scheiben'], aliases: ['Pflanzenkäse'], tags: _v),
     CatalogueItem('Buttermilch', '🥛', 'Milch & Käse'),
     CatalogueItem('Butter', '🧈', 'Milch & Käse', specs: ['250 g']),
     CatalogueItem('Eier', '🥚', 'Milch & Käse',
@@ -188,7 +214,23 @@ class ShoppingCatalogue {
     CatalogueItem('Fisch', '🐟', 'Fleisch & Fisch'),
     CatalogueItem('Garnelen', '🦐', 'Fleisch & Fisch',
         aliases: ['Shrimps', 'Krabben']),
-    CatalogueItem('Tofu', '🧆', 'Fleisch & Fisch'),
+
+    // Vegan
+    CatalogueItem('Tofu', '🍱', 'Vegan', specs: ['natur', '400 g'], tags: _v),
+    CatalogueItem('Räuchertofu', '🍱', 'Vegan', tags: _v),
+    CatalogueItem('Seidentofu', '🍮', 'Vegan', tags: _v),
+    CatalogueItem('Tempeh', '🫘', 'Vegan', tags: _v),
+    CatalogueItem('Seitan', '🌾', 'Vegan', tags: _v),
+    CatalogueItem('Sojaschnetzel', '🫘', 'Vegan',
+        aliases: ['Sojagranulat'], tags: _v),
+    CatalogueItem('Vegane Hackmasse', '🌱', 'Vegan',
+        specs: ['250 g'], aliases: ['Veganes Hack', 'Veggie-Hack'], tags: _v),
+    CatalogueItem('Vegane Burger', '🍔', 'Vegan',
+        specs: ['2×'], aliases: ['Veggie-Burger', 'Burger-Patties'], tags: _v),
+    CatalogueItem('Vegane Würstchen', '🌭', 'Vegan',
+        aliases: ['Veggie-Würstchen', 'Vegane Wurst'], tags: _v),
+    CatalogueItem('Hummus', '🫘', 'Vegan', aliases: ['Humus'], tags: _v),
+    CatalogueItem('Falafel', '🧆', 'Vegan', tags: _v),
 
     // Vorrat
     CatalogueItem('Nudeln', '🍝', 'Vorrat',
@@ -201,7 +243,15 @@ class ShoppingCatalogue {
     CatalogueItem('Öl', '🫒', 'Vorrat',
         specs: ['Olivenöl', 'Rapsöl'], aliases: ['Olivenöl', 'Rapsöl']),
     CatalogueItem('Essig', '🫙', 'Vorrat'),
-    CatalogueItem('Haferflocken', '🌾', 'Vorrat', specs: ['500 g', 'zart']),
+    CatalogueItem('Haferflocken', '🌾', 'Vorrat',
+        specs: ['500 g', 'zart'], tags: _v),
+    CatalogueItem('Chiasamen', '🌱', 'Vorrat', aliases: ['Chia'], tags: _v),
+    CatalogueItem('Leinsamen', '🌾', 'Vorrat', tags: _v),
+    CatalogueItem('Hefeflocken', '🧀', 'Vorrat', tags: _v),
+    CatalogueItem('Agavendicksaft', '🍯', 'Vorrat',
+        aliases: ['Agavensirup'], tags: _v),
+    CatalogueItem('Kokosmilch', '🥥', 'Vorrat',
+        specs: ['400 ml'], tags: _v),
     CatalogueItem('Müsli', '🥣', 'Vorrat', aliases: ['Cornflakes']),
     CatalogueItem('Honig', '🍯', 'Vorrat'),
     CatalogueItem('Marmelade', '🍓', 'Vorrat', aliases: ['Konfitüre']),
@@ -213,9 +263,11 @@ class ShoppingCatalogue {
     CatalogueItem('Senf', '🌭', 'Vorrat'),
     CatalogueItem('Mayonnaise', '🥚', 'Vorrat', aliases: ['Mayo']),
     CatalogueItem('Brühe', '🍲', 'Vorrat', aliases: ['Gemüsebrühe']),
-    CatalogueItem('Linsen', '🫘', 'Vorrat'),
-    CatalogueItem('Kichererbsen', '🫘', 'Vorrat'),
-    CatalogueItem('Bohnen', '🫘', 'Vorrat', aliases: ['Kidneybohnen']),
+    CatalogueItem('Linsen', '🫘', 'Vorrat',
+        specs: ['rot', 'Beluga'], tags: _v),
+    CatalogueItem('Kichererbsen', '🫘', 'Vorrat', specs: ['Dose'], tags: _v),
+    CatalogueItem('Kidneybohnen', '🫘', 'Vorrat', specs: ['Dose'], tags: _v),
+    CatalogueItem('Bohnen', '🫘', 'Vorrat', tags: _v),
     CatalogueItem('Thunfisch', '🥫', 'Vorrat'),
     CatalogueItem('Kaffee', '☕', 'Vorrat',
         specs: ['500 g', 'Bohnen', 'gemahlen']),
@@ -261,6 +313,11 @@ class ShoppingCatalogue {
         aliases: ['Erbsen', 'Rahmspinat']),
     CatalogueItem('Fischstäbchen', '🐟', 'Tiefkühl'),
     CatalogueItem('Beeren TK', '🫐', 'Tiefkühl'),
+    CatalogueItem('Gyoza', '🥟', 'Tiefkühl',
+        aliases: ['Gyozas', 'Dumplings', 'Teigtaschen']),
+    CatalogueItem('Vegane Gyoza', '🥟', 'Tiefkühl',
+        aliases: ['Gemüse-Gyoza'], tags: _v),
+    CatalogueItem('Edamame', '🫛', 'Tiefkühl', tags: _v),
 
     // Drogerie
     CatalogueItem('Zahnpasta', '🪥', 'Drogerie', aliases: ['Zahncreme']),
@@ -385,6 +442,10 @@ class ShoppingCatalogue {
       for (final alias in item.aliases) {
         final s = _score(q, fold(alias));
         if (s > best) best = s - 1; // the real name wins ties
+      }
+      // "vegan" / "veg" lists everything tagged vegan, below name hits.
+      if (best < scoreTag && q.length >= 3 && item.tags.any((t) => fold(t).startsWith(q))) {
+        best = scoreTag;
       }
       if (best > 0) hits.add(CatalogueMatch(item, best));
     }
