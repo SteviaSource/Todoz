@@ -1,54 +1,65 @@
-# TODOZ
+<p align="center">
+  <img src="docs/readme/icon.svg" width="88" alt="Todoz app icon">
+</p>
 
-[![Build & Release](https://github.com/SteviaSource/Todoz/actions/workflows/release.yml/badge.svg)](https://github.com/SteviaSource/Todoz/actions/workflows/release.yml)
-[![GitHub release](https://img.shields.io/github/v/release/SteviaSource/Todoz?include_prereleases&label=latest%20build&style=flat-square)](https://github.com/SteviaSource/Todoz/releases/tag/latest-build)
+<h1 align="center">Todoz</h1>
 
-**Your todos, as plain Markdown — inside your Obsidian vault.**
+<p align="center">
+  <b>Tasks and shopping lists as plain Markdown, right inside your Obsidian vault.</b><br>
+  No account, no server, no database. The vault is the app.
+</p>
 
-TODOZ is a personal Flutter todo app with no database and no server. Every task is a `.md` note with YAML frontmatter stored in `<vault>/Todoz/todos/`. Point it at your vault on any device — *the vault is the app*.
+<p align="center">
+  <a href="https://github.com/SteviaSource/Todoz/actions/workflows/dart.yml"><img src="https://github.com/SteviaSource/Todoz/actions/workflows/dart.yml/badge.svg" alt="Build &amp; Release"></a>
+  <a href="https://github.com/SteviaSource/Todoz/releases/tag/latest-build"><img src="https://img.shields.io/github/v/release/SteviaSource/Todoz?include_prereleases&amp;label=latest%20build&amp;style=flat-square" alt="Latest build"></a>
+  <img src="https://img.shields.io/badge/Flutter-Dart-02569B?style=flat-square&amp;logo=flutter&amp;logoColor=white" alt="Flutter">
+  <img src="https://img.shields.io/badge/Android%20·%20iOS%20·%20Linux%20·%20macOS-555?style=flat-square" alt="Platforms">
+</p>
 
----
+<p align="center">
+  <img src="docs/readme/screens.png" alt="Todoz screens: task list, shopping list, catalogue, edit item and list settings" width="100%">
+</p>
 
-## 📥 Download
+## Download
 
-Get the latest build for your platform:
+The latest build from `main`, built and published by GitHub Actions:
 
-* 🤖 **[Android APK](https://github.com/SteviaSource/Todoz/releases/download/latest-build/app-release.apk)** (or **[App Bundle](https://github.com/SteviaSource/Todoz/releases/download/latest-build/app-release.aab)**)
-* 🐧 **[Linux x64](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-linux-x64.zip)**
-* 🍎 **[macOS](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-macos.zip)**
-* 📱 **[iOS (Unsigned)](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-ios-unsigned.zip)**
+| Platform | File |
+| --- | --- |
+| 🤖 Android | [APK](https://github.com/SteviaSource/Todoz/releases/download/latest-build/app-release.apk) · [App Bundle](https://github.com/SteviaSource/Todoz/releases/download/latest-build/app-release.aab) |
+| 🐧 Linux x64 | [todoz-linux-x64.zip](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-linux-x64.zip) |
+| 🍎 macOS | [todoz-macos.zip](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-macos.zip) |
+| 📱 iOS (unsigned) | [todoz-ios-unsigned.zip](https://github.com/SteviaSource/Todoz/releases/download/latest-build/todoz-ios-unsigned.zip) |
 
----
+## Features
 
-## ✨ Features
+- **📝 Plain Markdown.** Every task is a `.md` file with YAML frontmatter. Read and edit it in Obsidian, git or any editor.
+- **🛒 Shopping lists.** Item tiles grouped by category, a built-in catalogue, tap to buy and tap again to put it back.
+- **🔁 Live sync.** Changes from Obsidian, git or another device show up without a restart.
+- **🔔 Reminders.** Several per task (15 min to 2 h before, or custom), plus a clear overdue state.
+- **📎 Rich notes.** Markdown with code blocks, link previews, and attachments with a fullscreen image viewer.
+- **👆 Swipe and undo.** Swipe to complete or delete with haptic feedback, undo within 3 s, long-press to select several.
+- **🎨 Material You.** Dark theme that takes its colour from your wallpaper, or from a swatch you choose.
+- **🔒 Privacy-friendly.** On Android it uses the Storage Access Framework, so it never asks for "All files access" (works well on GrapheneOS).
 
-- 🗂️ **Vault picker** — choose your Obsidian vault; the app auto-creates `Todoz/todos/`.
-- 📝 **Plain Markdown** — every todo is a real file with YAML frontmatter + body.
-- 🏷️ **Manageable categories** — add or remove categories (spaces); removing a category with assigned tasks is blocked.
-- 📖 **Markdown notes** — task descriptions support syntax-highlighted code blocks with copy and fullscreen viewing.
-- ✏️ **Fullscreen notes editor** — display and edit modes with formatting toolbar (bold, italic, code, lists) and undo support.
-- 📎 **File attachments** — attach files to tasks with inline image previews, fullscreen image viewer (pinch-to-zoom), delete, and open-in-app.
-- 🔗 **Link previews** — URLs in notes display as clickable cards with favicons above the Notes section.
-- 📱 **Fullscreen task preview** — swipe up on any task detail to expand to full-width view.
-- 👀 **Attachment badges** — task cards show Link, PDF, and Image badges next to priority.
-- 🔄 **Swipe gestures** — swipe left/right on tasks to delete/complete (20% threshold), swipe to switch category tabs.
-- 🎵 **Haptic feedback** — strong vibration on task completion and deletion, triggered at swipe threshold.
-- ↩️ **Undo delete** — 3-second toast with heartbeat animation and matching vibration while restoring from disk.
-- ☑️ **Multi-select** — long-press any task to enter selection mode; batch complete or delete from the toolbar.
-- 🎨 **Dynamic color (Material You)** — UI adapts to your phone's wallpaper color; override with a preset swatch in Settings.
-- 🌙 **Night mode** — dark theme only, fully integrated with Material 3 dynamic color.
-- 🔔 **Task reminders** — configurable notification offsets (15m, 30m, 1h, 2h, custom) before due time; multiple reminders per task.
-- ⏰ **Overdue indicators** — red shimmer animation, red-tinted background, and auto-assigned OVERDUE badge for past-due tasks.
-- 📋 **Copy notes** — copy raw markdown text to clipboard from task details.
-- 🎬 **Entrance animation** — heartbeat pulse animation on first setup with matching haptic feedback.
-- 📚 **Showcase notes** — 6 tutorial tasks on first setup demonstrating all app features.
-- ⚡ **Fast boot** — home screen appears instantly while todos load in the background.
-- 📱 **GrapheneOS-friendly** — uses Android Storage Access Framework (SAF); no "All files access" required.
-- 🔁 **Live sync** — file watching + polling pick up edits made in Obsidian or via git.
+## How it works
 
----
+Pick your vault once. Todoz then reads and writes plain files inside it:
 
-## 📄 File Format
+```
+<vault>/Todoz/
+├── todos/          one .md file per task
+├── einkauf/        one .md file per shopping list
+└── attachments/    files attached to tasks
+```
+
+<table>
+<tr>
+<th>A task</th>
+<th>A shopping list</th>
+</tr>
+<tr>
+<td>
 
 ```markdown
 ---
@@ -57,74 +68,58 @@ title: Buy milk
 category: Home
 due: 2026-11-01T10:00:00.000
 completed: false
-created: 2026-10-31T17:40:00.000
-updated: 2026-10-31T18:02:11.000
 reminders: 15,30
 ---
 Whole milk, not the expensive one.
-
 ```
 
----
+</td>
+<td>
 
-## 🚀 Quick Start
+```markdown
+---
+title: Zuhause
+icon: 🏠
+order: [Obst & Gemüse, Milch & Käse]
+---
+## Obst & Gemüse
+- [ ] 🍎 Äpfel · 1 kg
+  > die kleinen am Strauch
+## Zuletzt gekauft
+- [x] Brot
+```
+
+</td>
+</tr>
+</table>
+
+Parsing is forgiving: hand-edited files with odd spacing, other bullet styles or unknown keys still load, and unknown content is written back unchanged.
+
+## Getting started
 
 ```bash
 flutter pub get
-flutter run            # desktop or device
-
+flutter run        # desktop or a connected device
 ```
 
-1. **Choose vault folder** → select your Obsidian vault.
-2. Grant folder access (Android system picker).
-3. **Open TODOZ** → manage your tasks.
+1. Tap **Choose vault folder** and select your Obsidian vault.
+2. On Android, allow access to that folder in the system picker.
+3. Done. Six example tasks walk you through the features.
 
----
-
-## 🏗️ Architecture
-
-```
-┌────────────┐     reads/writes     ┌──────────────────────────────┐
-│  TODOZ   │ ◄──────────────────► │  <vault>/Todoz/todos/*.md    │
-└────────────┘                      └──────────────────────────────┘
-   desktop: dart:io                       ▲
-   Android: SAF (persistable URI)         │
-                                          │
-                                   Obsidian / git / any editor
-
-```
-
-| Component | File | Role |
-| --- | --- | --- |
-| Gate | `lib/main.dart` | Persists vault choice & initial route |
-| Model | `lib/models/todo.dart` | `Todo` ↔ Markdown/YAML frontmatter |
-| Backend | `lib/services/vault_backend.dart` | `LocalVaultBackend` / `SafVaultBackend` |
-| Repository | `lib/services/vault_repository.dart` | State, CRUD, sync loop, & space management |
-| Haptic feedback | `lib/services/app_feedback.dart` | Vibration triggers: heartbeat, wompWomp, heavy/medium impact |
-| Color prefs | `lib/services/color_preferences.dart` | Persist user's theme seed color choice |
-| Notifications | `lib/services/notification_service.dart` | Reminder scheduling by due date minus offset |
-| Showcase notes | `lib/services/showcase_notes.dart` | First-setup tutorial tasks with varied priorities and embedded image |
-| Theme | `lib/theme/app_theme.dart` | Material 3 dark theme with dynamic color support |
-| Home screen | `lib/screens/home_screen.dart` | Task list, search, multi-select, tabs, swipe-to-switch categories |
-| Task edit | `lib/dialogs/create_task_sheet.dart` | Fullscreen page: dropdowns, markdown preview, attachments |
-| Notes editor | `lib/dialogs/notes_editor_dialog.dart` | Fullscreen editor with formatting toolbar & undo |
-| Task card | `lib/widgets/task_card.dart` | Swipe-to-complete/delete, haptic feedback, multi-select, overdue shimmer, attachment count badges |
-| Task badges | `lib/widgets/task_badges.dart` | Priority (with OVERDUE), due date, reminder, and attachment count badges |
-| Task detail | `lib/widgets/task_detail_sheet.dart` | Bottom sheet + fullscreen dialog (swipe-up) |
-| Markdown | `lib/widgets/markdown_body.dart` | Code block highlighting, copy, & fullscreen |
-| Link preview | `lib/widgets/link_preview.dart` | URL extraction, clickable cards with favicons |
-| Attachments | `lib/widgets/attachment_widget.dart` | Image thumbnails, fullscreen viewer, delete, open in app |
-| Android | `VaultFilesPlugin.kt` | SAF file ops over method channel |
-
----
-
-## 🧪 Development
+## Development
 
 ```bash
-flutter analyze        # must stay clean
-flutter test           # widget & unit tests
-flutter build apk      # Android release
-
+flutter analyze    # must stay clean
+flutter test       # unit and widget tests
 ```
 
-*See [AGENTS.md](AGENTS.md) for architectural invariants, performance rules, and SAF guidelines.*
+Every push to `main` runs the tests and then builds Android, Linux, macOS and iOS ([workflow](.github/workflows/dart.yml)).
+
+| Where | What |
+| --- | --- |
+| `lib/models/` | `Todo` and `ShoppingList` ⇄ Markdown with frontmatter |
+| `lib/services/` | Vault backends (`dart:io` on desktop, SAF on Android), repository and sync, reminders |
+| `lib/screens/`, `lib/widgets/` | Task list, shopping tab, task cards, detail sheets |
+| `android/…/VaultFilesPlugin.kt` | SAF file access over a method channel |
+
+See [AGENTS.md](AGENTS.md) for architecture rules, performance notes and SAF guidelines.
