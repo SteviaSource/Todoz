@@ -66,6 +66,21 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # SteviaSource type: Hack (MIT / Bitstream Vera licence) for labels, meta,
+  # dates and counts; Fira Sans (SIL OFL 1.1) for titles and body text.
+  # Licence texts: assets/fonts/Hack-LICENSE.txt, assets/fonts/FiraSans-OFL.txt.
+  fonts:
+    - family: Hack
+      fonts:
+        - asset: assets/fonts/Hack-Regular.ttf
+        - asset: assets/fonts/Hack-Bold.ttf
+          weight: 700
+    - family: Fira Sans
+      fonts:
+        - asset: assets/fonts/FiraSans-Regular.ttf
+        - asset: assets/fonts/FiraSans-SemiBold.ttf
+          weight: 600
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

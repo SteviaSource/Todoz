@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../services/app_feedback.dart';
 import '../services/vault_backend.dart';
+import '../widgets/stv.dart';
+import 'splash_screen.dart';
 
 enum VaultStatus { idle, picked, confirmed }
 
@@ -138,141 +139,118 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
     final connectFuture = widget.onConfirmed(_pickedPath!);
 
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      // Cross-fade into the splash (no slide: it's the same ink screen).
+      PageRouteBuilder<void>(
         fullscreenDialog: true,
-        builder: (_) => _EntranceAnimation(
+        transitionDuration: const Duration(milliseconds: 200),
+        reverseTransitionDuration: const Duration(milliseconds: 200),
+        pageBuilder: (_, _, _) => _EntranceAnimation(
           onBeat: () => AppFeedback.heartbeat(),
           connectFuture: connectFuture,
         ),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Motion.easeOut), child: child),
       ),
     );
   }
 
   Future<bool?> _confirmNotObsidian(String path) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Not an Obsidian vault?'),
-        content: Text(
-          'No .obsidian folder was found in:\n$path\n\n'
-          'You can still use any folder as your todo storage. Continue?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
+    return showStvDialog<bool>(
+      context,
+      title: 'Not an Obsidian vault?',
+      body: 'No .obsidian folder was found in\n$path\n\n'
+          'You can still use any folder as your todo storage.',
+      actions: const [
+        StvAction('Cancel', false),
+        StvAction('Continue', true, kind: StvActionKind.primary),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final picked = _status == VaultStatus.confirmed && _pickedPath != null;
     return Scaffold(
+      backgroundColor: Stv.ink,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+        child: LayoutBuilder(
+          builder: (context, c) => SingleChildScrollView(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 24),
-                  const _Brand(),
-                  const SizedBox(height: 32),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: scheme.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: scheme.outlineVariant),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+              constraints: BoxConstraints(minHeight: c.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Stv.x),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 48),
+                      Row(
+                        children: [
+                          const TodozMark(size: 48),
+                          const SizedBox(width: 16),
+                          Text('TODOZ', style: Stv.monoStyle(13, color: Stv.grey500, weight: FontWeight.w700, ls: 12)),
+                        ],
+                      ),
+                      const SizedBox(height: 46),
+                      Text('( 01 )', style: Stv.monoStyle(28, color: Stv.grey500)),
+                      const SizedBox(height: 10),
+                      Text(
+                        'CONNECT\nYOUR\nVAULT',
+                        style: Stv.monoStyle(44, color: Stv.paper, weight: FontWeight.w700, height: 50 / 44),
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        'Todoz stores every task as a Markdown note. No server, no sync account. '
+                        'Pick any folder (an Obsidian vault or a regular folder) and your tasks '
+                        'travel with it to any device.',
+                        style: Stv.sansStyle(15, color: Stv.grey300, height: 23 / 15),
+                      ),
+                      const SizedBox(height: 24),
+                      const Seam(),
+                      const SizedBox(height: 24),
+                      if (_error != null) ...[
+                        Text(_error!, style: Stv.monoStyle(12, color: Stv.signal)),
+                        const SizedBox(height: 16),
+                      ],
+                      if (picked)
+                        _PickedPanel(path: _pickedPath!, looksLikeObsidian: _looksLikeObsidian)
+                      else
                         Text(
-                          'Connect your Obsidian vault',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(color: scheme.onSurface),
+                          '1  Choose vault folder\n2  Grant folder access\n3  Open Todoz',
+                          style: Stv.monoStyle(14, color: Stv.grey300, height: 26 / 14),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'TODOZ stores every task as a Markdown note — no '
-                          'server, no sync account. Pick any folder (Obsidian '
-                          'vault or just a regular folder) to get started, and '
-                          'your tasks will travel with it to any device.',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            height: 1.5,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        _StatusPanel(
-                          status: _status,
-                          path: _pickedPath,
-                          looksLikeObsidian: _looksLikeObsidian,
-                          error: _error,
+                      const Spacer(),
+                      const SizedBox(height: 24),
+                      if (picked) ...[
+                        StvButton(
+                          'Choose a different folder',
+                          kind: StvButtonKind.ghost,
+                          glyph: StvGlyph.folder,
+                          expand: true,
+                          busy: _working,
+                          onPressed: _pickVault,
                         ),
                         const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: _working ? null : _pickVault,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: scheme.primary,
-                            foregroundColor: scheme.onPrimary,
-                            minimumSize: const Size.fromHeight(52),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(26),
-                            ),
-                          ),
-                          icon: _working
-                              ? SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: scheme.onPrimary,
-                                  ),
-                                )
-                              : const Icon(Icons.folder_open),
-                          label: Text(
-                            _status == VaultStatus.idle
-                                ? 'Choose vault folder'
-                                : 'Choose a different folder',
-                          ),
+                        StvButton(
+                          'Open Todoz',
+                          key: const Key('vault-open'),
+                          height: 56,
+                          expand: true,
+                          onPressed: () => _showEntranceAnimation(context),
                         ),
-                      ],
-                    ),
+                      ] else
+                        StvButton(
+                          'Choose vault folder',
+                          glyph: StvGlyph.folder,
+                          height: 56,
+                          expand: true,
+                          busy: _working,
+                          onPressed: _pickVault,
+                        ),
+                      const SizedBox(height: 32),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _status == VaultStatus.confirmed &&
-                            _pickedPath != null
-                        ? () => _showEntranceAnimation(context)
-                        : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.secondary,
-                      foregroundColor: scheme.onSecondary,
-                      minimumSize: const Size(120, 52),
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                    child: const Icon(Icons.arrow_forward_rounded, size: 28),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                ),
               ),
             ),
           ),
@@ -282,155 +260,89 @@ class _VaultSelectionScreenState extends State<VaultSelectionScreen> {
   }
 }
 
-class _Brand extends StatelessWidget {
-  const _Brand();
+/// The picked folder (design frame 03): check + "Obsidian vault detected",
+/// the path and what gets created.
+class _PickedPanel extends StatelessWidget {
+  const _PickedPanel({required this.path, required this.looksLikeObsidian});
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: Colors.black,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.3), width: 1),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF9B60F7).withValues(alpha: 0.4),
-                blurRadius: 16,
-                spreadRadius: 4,
-              ),
-            ],
-          ),
-          child: Icon(Icons.check_rounded, size: 40, color: Colors.white),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'TODOZ',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            color: scheme.onSurface,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatusPanel extends StatelessWidget {
-  const _StatusPanel({
-    required this.status,
-    required this.path,
-    required this.looksLikeObsidian,
-    required this.error,
-  });
-
-  final VaultStatus status;
-  final String? path;
+  final String path;
   final bool looksLikeObsidian;
-  final String? error;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    if (error != null) {
-      return Text(
-        error!,
-        style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-      );
-    }
-    if (status == VaultStatus.idle) return const SizedBox.shrink();
-    return Row(
-      children: [
-        Icon(
-          looksLikeObsidian ? Icons.verified : Icons.warning_amber_rounded,
-          color: looksLikeObsidian
-              ? Colors.greenAccent
-              : scheme.secondary,
-          size: 18,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            looksLikeObsidian
-                ? 'Obsidian vault detected'
-                : 'Folder selected (no .obsidian found)',
-            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+    return Container(
+      color: Stv.raised,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          StvIcon(looksLikeObsidian ? StvGlyph.check : StvGlyph.warn, size: 18, strokeWidth: 2),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Caps(looksLikeObsidian ? 'Obsidian vault detected' : 'Folder selected', size: 12),
+                const SizedBox(height: 8),
+                Text(path, style: Stv.monoStyle(13, color: Stv.grey300)),
+                const SizedBox(height: 6),
+                Text('CREATES Todoz/todos/', style: Stv.monoStyle(11, color: Stv.grey500, ls: 4)),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Full-screen entrance animation: checkmark beats like a heartbeat.
-/// Waits for [connectFuture] (vault connection + showcase notes) to complete,
-/// then pops — revealing the home screen immediately with no black screen.
+/// First-setup entrance: the splash with the heartbeat (≈ 4 s minimum,
+/// waits for [connectFuture] so the showcase notes are written meanwhile).
 class _EntranceAnimation extends StatefulWidget {
-  const _EntranceAnimation({
-    required this.onBeat,
-    required this.connectFuture,
-  });
+  const _EntranceAnimation({required this.onBeat, required this.connectFuture});
 
-  /// Called on each heartbeat cycle for haptic feedback.
   final VoidCallback onBeat;
-
-  /// The vault connection future started before the animation.
   final Future<void> connectFuture;
 
   @override
   State<_EntranceAnimation> createState() => _EntranceAnimationState();
 }
 
-class _EntranceAnimationState extends State<_EntranceAnimation>
-    with TickerProviderStateMixin {
+class _EntranceAnimationState extends State<_EntranceAnimation> with TickerProviderStateMixin {
+  static const _minDuration = Duration(seconds: 4);
   late final AnimationController _beatController;
+  late final AnimationController _progress;
   Timer? _heartbeatTimer;
   bool _isDisposed = false;
+  final _start = DateTime.now();
 
   @override
   void initState() {
     super.initState();
+    _beatController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
+    // The bar fills to 90 % over the minimum time, the rest when connected.
+    _progress = AnimationController(vsync: this, duration: _minDuration, upperBound: 1);
+    unawaited(_progress.animateTo(0.9, curve: Curves.easeOut));
 
-    _beatController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
-
-    // Heartbeat vibration synced to the beat controller
     widget.onBeat();
     _heartbeatTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
       if (mounted && !_isDisposed) widget.onBeat();
     });
 
-    // Wait for the vault connection to complete, then pop.
-    // If the connection finishes before the animation's minimum duration
-    // (4 seconds), we still wait so the animation plays fully.
-    // If it takes longer, we wait for it — no black screen.
     widget.connectFuture.whenComplete(() {
       if (!mounted || _isDisposed) return;
-      // Ensure at least 4 seconds of animation have played
-      const minDuration = Duration(seconds: 4);
-      final elapsed = DateTime.now().difference(_startTime);
-      if (elapsed < minDuration) {
-        Future.delayed(minDuration - elapsed, () {
-          _finish();
-        });
-      } else {
-        _finish();
-      }
+      final elapsed = DateTime.now().difference(_start);
+      final wait = elapsed < _minDuration ? _minDuration - elapsed : Duration.zero;
+      Future.delayed(wait, () {
+        if (!mounted || _isDisposed) return;
+        _progress
+            .animateTo(1, duration: const Duration(milliseconds: 200), curve: Motion.easeOut)
+            .whenComplete(_finish);
+      });
     });
 
     _beatController.repeat();
   }
-
-  /// Tracks when the animation started to enforce minimum duration.
-  DateTime get _startTime => _startTimeValue ??= DateTime.now();
-  DateTime? _startTimeValue;
 
   void _finish() {
     if (!mounted || _isDisposed) return;
@@ -439,11 +351,13 @@ class _EntranceAnimationState extends State<_EntranceAnimation>
     Navigator.of(context).pop();
   }
 
+  /// Prevents double-dispose when [_finish] already tore the controllers down.
   void _safeDispose() {
     if (!_isDisposed) {
       _isDisposed = true;
       _heartbeatTimer?.cancel();
       _beatController.dispose();
+      _progress.dispose();
     }
   }
 
@@ -453,115 +367,9 @@ class _EntranceAnimationState extends State<_EntranceAnimation>
     super.dispose();
   }
 
-  /// Compute heartbeat scale: strong beat, small beat, rest
-  /// Matches AppFeedback.heartbeat() timing: heavy impact, 180ms later medium impact
-  double _getBeatScale(double t) {
-    // t is 0.0-1.0 over 1200ms
-    // Strong beat (lub): 0-8% → scale up to 1.35 (matches heavy impact)
-    // Small beat (dub): 15-23% → scale up to 1.20 (matches medium impact at ~180ms)
-    // Rest: 23-100% → back to 1.0
-    if (t < 0.08) {
-      return 1.0 + 0.35 * (t / 0.08);
-    } else if (t < 0.15) {
-      return 1.35 - 0.35 * ((t - 0.08) / 0.07);
-    } else if (t < 0.20) {
-      return 1.0 + 0.20 * ((t - 0.15) / 0.05);
-    } else if (t < 0.25) {
-      return 1.20 - 0.20 * ((t - 0.20) / 0.05);
-    } else {
-      return 1.0;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: Container(
-        color: scheme.surface,
-        child: Center(
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Heartbeat ripple rings
-              AnimatedBuilder(
-                animation: _beatController,
-                builder: (context, child) {
-                  final beatPhase = _beatController.value;
-                  final scale = _getBeatScale(beatPhase);
-                  final rippleSize = 180 + (scale - 1.0) * 200;
-                  return Container(
-                    width: rippleSize,
-                    height: rippleSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFF9B60F7).withValues(
-                          alpha: 0.4 * (1.0 - beatPhase * 0.5),
-                        ),
-                        width: 2,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              // Second ripple ring with delay
-              AnimatedBuilder(
-                animation: _beatController,
-                builder: (context, child) {
-                  final beatPhase = _beatController.value;
-                  final scale = _getBeatScale(math.max(0.0, beatPhase - 0.05));
-                  final rippleSize = 220 + (scale - 1.0) * 250;
-                  return Container(
-                    width: rippleSize,
-                    height: rippleSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const RadialGradient(
-                        colors: [
-                          Color(0x269B60F7),
-                          Color(0x009B60F7),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-              // Checkmark icon with heartbeat scale
-              AnimatedBuilder(
-                animation: _beatController,
-                builder: (context, child) {
-                  final beatPhase = _beatController.value;
-                  final scale = _getBeatScale(beatPhase);
-                  return Transform.scale(
-                    scale: scale,
-                    child: Container(
-                      width: 120,
-                      height: 120,
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: scheme.outlineVariant.withValues(alpha: 0.3),
-                          width: 1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF9B60F7).withValues(alpha: 0.6),
-                            blurRadius: 30 + (scale - 1.0) * 40,
-                            spreadRadius: 8 + (scale - 1.0) * 16,
-                          ),
-                        ],
-                      ),
-                      child: Icon(Icons.check_rounded, size: 64, color: Colors.white),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    if (_isDisposed) return const SplashScreen(caption: 'Loading tasks');
+    return SplashScreen(beat: _beatController, progress: _progress, caption: 'Loading tasks');
   }
 }

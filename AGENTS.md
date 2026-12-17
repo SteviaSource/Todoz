@@ -8,14 +8,25 @@ Guidance for AI coding agents working in this repository.
 database**: every todo is a Markdown note with YAML frontmatter stored in
 `<vault>/Todoz/todos/` inside the user's **Obsidian vault**. Selecting the
 same vault on another device loads the same todos. There is no server.
-The app has two top-level tabs (bottom `NavigationBar`): **Tasks** and
+The app has two top-level tabs (bottom `StvTabBar`, "01 TASKS · 02 SHOPPING"): **Tasks** and
 **Shopping** (Bring!-style shopping lists, one Markdown file per list in
 `<vault>/Todoz/einkauf/`).
 
-- Flutter 3.47.x, Dart, Material 3 dark theme only (night-mode design).
-- **Dynamic color (Material You):** the app uses the device's wallpaper-derived
-  color by default via `dynamic_color` package. User can override with a preset
-  swatch in Settings → Theme color. Stored in prefs key `theme_seed_color`.
+- Flutter 3.47.x, Dart, Material 3 dark theme only.
+- **Look: "SteviaSource dark"** (design source of truth:
+  `~/Documents/FigCraft/Todoz_SteviaSource.figcraft`, PNG exports in
+  `~/Documents/FigCraft/Todoz_SteviaSource-export/`, exact values in the artcraft
+  builder `~/.orca/bots/artcraft/scripts/todoz_ss/tzss_*.py`, read only). Tokens live in
+  `lib/theme/stv.dart` (`Stv`: ink #0A0A0A, sheet #0F0F0F, raised #151515, selected
+  #1F1F1F, hair #262626 1 px between rows, line #4A4A4A 2 px seams, grey-500/300, paper,
+  signal red #FF5C5C **only** for overdue + destructive). Hack (caps labels, meta, dates,
+  counts) + Fira Sans (titles, body) are bundled in `assets/fonts/`. Square shapes (pill
+  tags only), white square = the one primary action, inversion = selected, `( → )` only
+  where a row opens another screen, priority = 3 cells / inverted TODAY tag.
+- **Accent (Settings → Theme color):** default **Paper** (mono white); **Auto** = device
+  wallpaper colour via `dynamic_color`; or a preset swatch. The accent replaces paper on
+  checkboxes, the active tab and primary buttons (`colorScheme.primary`). Prefs:
+  `theme_seed_color` (int, swatch) and `theme_accent_auto` (bool); neither = Paper.
 - Shopping design source: `~/Documents/FigCraft/Todoz/` (`SPEC.md`, frames
   `png/01–14`, `B1` components/tokens/Markdown). English UI; German catalogue
   items and category headings (they are file content).
@@ -64,33 +75,41 @@ Whenever you edit or modify any `.dart` file under `lib/` in this project:
 
 ```
 lib/
-  main.dart                        # TodozApp + VaultGate + dynamic color init (prefs key 'vault_path')
+  main.dart                        # TodozApp + VaultGate + accent (AccentChoice) init (prefs key 'vault_path'); SplashScreen while booting
   models/todo.dart                 # Todo model, Markdown<->YAML frontmatter, parse/serialize
   models/shopping_list.dart        # ShoppingList/ShoppingItem + forgiving Markdown parser/serializer + pure name-based ops
   models/shopping_catalogue.dart   # Built-in German catalogue (emoji, category, specs, aliases, tags e.g. vegan), categories incl. Vegan, templates, "Milch 2L" spec parsing, search
   services/app_feedback.dart       # AppFeedback: haptic feedback (heartbeat, wompWomp, heavy/medium impact)
-  services/color_preferences.dart  # ColorPreferences: persist user's theme seed color choice
+  services/color_preferences.dart  # AccentChoice (paper/auto/swatch) + ColorPreferences persistence
   services/notification_service.dart # Reminder notifications: schedule/cancel by due date (default at-due offset 0 when no offsets set; overdue fires immediately)
   services/vault_backend.dart      # VaultBackend interface + Local/SAF implementations + VaultRef + attachment ops
   services/showcase_notes.dart     # First-setup tutorial tasks: 6 showcase notes demonstrating app features
   services/vault_repository.dart   # ChangeNotifier: list/create/save/toggle/delete + sync loop + space management + reminder scheduling; owns `shopping`; `forBackend()` for widget tests
   services/shopping_repository.dart # ChangeNotifier for Todoz/einkauf: load/poll/watch, list CRUD, item ops with re-read+merge writes
-  screens/vault_selection_screen.dart # Vault picker + entrance animation (heartbeat, first setup only)
-  screens/app_shell.dart           # NavigationBar (Tasks · Shopping) + IndexedStack; passes the bar to each tab's Scaffold; swipe Tasks ↔ Shopping
+  screens/vault_selection_screen.dart # "CONNECT YOUR VAULT" picker + entrance animation (SplashScreen heartbeat, first setup only)
+  screens/splash_screen.dart       # Cell mark + TODOZ + load bar; lub-dub scale + square rings (SplashScreen.scaleAt)
+  screens/app_shell.dart           # StvTabBar + IndexedStack (Key('app-shell-stack')); TabEnter/TabEnterScope fade+slide on tab switch; swipe Tasks ↔ Shopping
   screens/home_screen.dart         # list, search, multi-select, error state, vault dialog, category management, swipe-to-switch tabs (past the last → Shopping)
   screens/shopping_screen.dart     # Shopping tab: list switcher title, category grids, silent buy/re-add, always-open recently bought, compact all done, swipe between lists, first use
-  dialogs/create_task_sheet.dart   # Fullscreen task edit page: dropdown selects, markdown preview, pending attachments
+  dialogs/create_task_sheet.dart   # New/edit task sheet: priority segments, category chips (+ New), due cells, reminder chips, notes preview, pending attachments
+  dialogs/notes_editor_dialog.dart # Notes editor sheet (opens in edit mode): format toolbar, line-number gutter, unsaved-changes dialog
   dialogs/shopping_add_overlay.dart # Add overlay: recently bought + catalogue (empty query) / suggestions + Enter / comma quick-add
-  dialogs/shopping_sheets.dart     # Overlay frame, item edit sheet, list switcher, list settings, new-list dialog
-  widgets/shopping_tile.dart       # ItemTile (open/bought/catalogue on/off + 180 ms pressed flash: check on open, plus on bought), CategoryHeader, EmojiSquare
-  widgets/shopping_illustration.dart # CustomPaint bag (first use / all done), ColorScheme roles only
-  widgets/task_card.dart           # Dismissible card: horizontal swipe (20% threshold), haptic feedback, multi-select mode
-  widgets/task_badges.dart         # Priority, due date, and attachment type badges (Link, PDF, Image)
-  widgets/task_detail_sheet.dart   # Task preview bottom sheet + fullscreen dialog (swipe-up to expand)
+  dialogs/shopping_sheets.dart     # showShoppingOverlay (StvSheetFrame), CategoryMenu, item edit sheet, list switcher, list settings, new-list StvDialog
+  widgets/shopping_tile.dart       # ShoppingTile (open/bought/catalogue on/off + 180 ms inverted flash: check on open, plus on bought), ShoppingGridDelegate (2 px shared lines), CategoryHeader, EmojiSquare
+  widgets/shopping_illustration.dart # Square outlined bag with a cell plus (never-used list)
+  widgets/task_card.dart           # Task row: checkbox · title · Hack meta line · tags · priority cells; Dismissible (20% threshold, DONE/DELETE backgrounds), multi-select
+  widgets/task_badges.dart         # PriorityCells wrapper, StvTag chips, due label, taskMetaLine(), attachment tags (Link, PDF, Img)
+  widgets/task_detail_sheet.dart   # Task details sheet (fling up → fullscreen) with ATTACH · EDIT · DELETE bar
+  widgets/undo_delete.dart         # showUndoDelete(): "Deleted …" + UNDO snackbar, heartbeat restore
+  widgets/stv.dart                 # SteviaSource components: TodozMark, Seam, Hairline, Caps, FieldLabel, Tap/PressFeedback, StvButton/Fab/Chip/Tag, PriorityCells, StvCheckbox, StvHeader, StvTabBar, StvSheetRoute/showStvSheet/StvSheetFrame, StvDialog/confirmDestructive, stvSnackBar, StvLoading
+  widgets/stv_icon.dart            # StvGlyph line icons (1.6 stroke, 24 grid) as SVG paths + parseSvgPath
+  theme/stv.dart                   # Stv tokens + text styles (monoStyle/capsStyle/sansStyle) + Motion tokens (curves, durations, reduced motion)
   widgets/markdown_body.dart       # Markdown renderer with syntax-highlighted code blocks (copy + fullscreen)
   widgets/link_preview.dart        # URL extraction and clickable link cards with favicons
   widgets/attachment_widget.dart   # Attachment cards: inline image previews, delete, open-in-app, fullscreen image viewer
-  theme/app_theme.dart             # appTheme(seedColor) + AppColors fallback palette
+  theme/app_theme.dart             # appTheme(seedColor = accent) mapped onto Stv tokens; onAccentFor(); AppColors (semantic priority colours)
+assets/fonts/                      # Hack (MIT/Bitstream licence) + Fira Sans (OFL), licences alongside
+tool/screenshots/screens_test.dart # `flutter test tool/screenshots/screens_test.dart` → build/screenshots/*.png (412×915 @2x, real fonts) for design comparison
 android/app/src/main/kotlin/com/listodo/todoz/
   VaultFilesPlugin.kt              # SAF file ops over method channel "listodo/vault" (copyFile, listAttachments, readAttachment, openFile, deleteAttachment)
   MainActivity.kt                  # forwards onActivityResult to the plugin
@@ -110,6 +129,7 @@ test/
   todo_markdown_test.dart
   vault_backend_test.dart
   vault_repository_test.dart
+  stv_design_system_test.dart      # theme/accent prefs, glyph paths, PriorityCells, taskMetaLine, tab bar, buttons, dialogs, sheets, snackbar, grid delegate, splash beat
 
 ```
 
@@ -166,9 +186,11 @@ the device can resolve `OPEN_DOCUMENT_TREE`.
   `writeFile` (Local: atomic temp-file + rename), `deleteFile`, `watchFolder`. SAF maps
   them onto the existing `ensureDir`/`listDir`/`read`/`readAll`/`write`/`delete`
   channel methods (no Kotlin changes); `listFolder` treats "folder not found" as empty.
-* **Top-level navigation:** `AppShell` = `NavigationBar` (height 80) + `IndexedStack`.
-  The bar is passed into each tab's own `Scaffold.bottomNavigationBar` (HomeScreen hides
-  it in multi-select mode). Selected list is stored in prefs key `shopping_selected_list`.
+* **Top-level navigation:** `AppShell` = `StvTabBar` (54 dp + seam, keys
+  `ValueKey('tab-tasks')`/`'tab-shopping'`) + `IndexedStack`. The bar is passed into each
+  tab's own `Scaffold.bottomNavigationBar` (HomeScreen swaps it for the multi-select
+  toolbar). Tab bodies are wrapped in `TabEnter` (always the same wrappers, so state
+  survives). Selected list is stored in prefs key `shopping_selected_list`.
 * **Swipe navigation (Tasks ↔ Shopping):** the Tasks list area is a
   `GestureDetector(onHorizontalDragEnd, opaque)` with the 300 px/s fling threshold; a left
   fling on the **last** space tab (or with no spaces) calls `HomeScreen.onSwipePastEnd`
@@ -184,7 +206,7 @@ the device can resolve `OPEN_DOCUMENT_TREE`.
   as `repo.lastError` text above the list.
 * **Recently bought** is always expanded (no toggle) and uses the same grid/tile size as
   open items; tapping a bought tile flashes a plus and puts it straight back on the list.
-  When the list has no open items but has history, a compact "All done!" banner
+  When the list has no open items but has history, a compact "ALL DONE" block
   (`Key('shopping-all-done')`) sits at the top with Recently bought right below; the big
   illustration is only for a list that was never used. The add overlay (empty query)
   shows Recently bought tiles above the catalogue (`Key('shopping-add-recent')`).
@@ -193,12 +215,12 @@ the device can resolve `OPEN_DOCUMENT_TREE`.
   lists all vegan items. The overlay searches with `limit: 40` and shows up to 30 extra
   matches. Category `Vegan` 🌱 holds meat/dairy substitutes; plant milks/yoghurts stay in
   Milch & Käse, pulses/seeds in Vorrat, Gyoza/vegane Gyoza/Edamame in Tiefkühl.
-* **Shopping UI rules:** ColorScheme roles only (see SPEC token table); tiles use
-  `ShoppingTile.gridDelegate` (maxCrossAxisExtent 136 → 3 columns). Overlays use
-  `showShoppingOverlay` (same 20 px / pill / swipe-down pattern; `fullHeight: false`
-  for content-height sheets). Don't put a `LayoutBuilder` inside an `AlertDialog`
-  (intrinsic sizing throws) — `EmojiPickerRow(fitOneRow: true)` is for the settings
-  overlay only. Calls into the repository from `dispose()` must be deferred
+* **Shopping UI rules:** `Stv` tokens; tiles use `ShoppingTile.gridDelegate`
+  (`ShoppingGridDelegate`: ≥ 3 columns, 100 dp tiles whose 2 px borders overlap into one
+  line; a short last row ends at its last tile). Sheets use `showShoppingOverlay(title: …)`
+  (→ `showStvSheet` + `StvSheetFrame`; `fullHeight: false` for content-height sheets).
+  Don't put a `LayoutBuilder` inside a dialog (intrinsic sizing throws) —
+  `EmojiPickerRow(fitOneRow: true)` is for the settings sheet only. Calls into the repository from `dispose()` must be deferred
   (`Future(() => …)`), the tree is locked there.
 
 ## Performance & Concurrency Rules (Critical for UI Smoothness)
@@ -259,12 +281,19 @@ its own `TabController` with the correct length, and use `TickerProviderStateMix
 when the tab count changes.
 * **Markdown rendering:** The `markdown` package (7.x) is used with `flutter_highlight` for
 syntax-highlighted code blocks. The atom-one-dark theme matches Obsidian's dark mode.
-* **Full-screen overlay design:** All full-screen overlays (task edit, task detail, notes editor,
-code block viewer, image preview) use `showDialog` with rounded top corners (`ClipRRect`, 20px),
-a drag handle indicator pill, and swipe-down-to-close (`GestureDetector.onVerticalDragEnd`,
-velocity > 300 px/s). Use `showDialog` (not `fullscreenDialog: true`) so rounded corners render
-against the backdrop. The drag handle must use `Align(alignment: Alignment.center)` (not `Center`)
-to center properly inside `Column(crossAxisAlignment: stretch)`.
+* **Sheets & dialogs:** every sheet (task details/edit, notes editor, code block, image
+preview, settings, shopping) goes through `showStvSheet` (`StvSheetRoute`, root navigator):
+280 ms slide on the drawer curve over a 0.62 scrim, follows a downward drag, closes past ⅓ of
+its height or on a > 300 px/s flick (`onFlingUp` hook for details → fullscreen). Content uses
+`StvSheetFrame` (2 px paper top edge, 32×4 handle, caps title on a seam, close X). Dialogs use
+`showStvDialog`/`confirmDestructive` (square raised box, paper top edge, actions bottom right;
+`StvAction.onPressed` for actions that validate before popping). Widget tests must pump
+**twice** after opening one (`pump()` then `pump(400 ms)`): the first frame only starts the
+route animation.
+* **Unbounded-width trap:** a `Column(crossAxisAlignment: stretch)` inside a
+`Row(mainAxisSize: min)` (tab labels, snackbar action with underline) needs `IntrinsicWidth`,
+and a `Container(alignment: …)` inside a `Wrap` stretches to the full width — use
+`Align(widthFactor: 1)`.
 * **ScaffoldMessenger for undo toasts:** When showing a SnackBar after popping a dialog, capture
 `ScaffoldMessenger.of(Navigator.of(context, rootNavigator: true).context)` **before** the `await`
 async gap — the widget's `context` is detached after `Navigator.pop()`. Add
@@ -279,23 +308,22 @@ android:scheme="https"/></intent>` to the manifest's `<queries>` block, otherwis
 returns false and links fail to open.
 * **`didUpdateWidget` on TaskCard:** When Flutter reuses a `TaskCard` with a different todo (e.g.,
 switching category tabs), clear cached state (like `_badgeTypes`) and reload for the new todo.
-* **Create task sheet keyboard handling:** Use `resizeToAvoidBottomInset: true` (default) so the
-Scaffold resizes its body — the `Expanded` scroll view shrinks and the save button stays pinned
-above the keyboard. For full-screen dialogs, use `showDialog` without `fullscreenDialog: true`
-with a `ClipRRect` wrapper for rounded corners.
-* **Dynamic color migration:** All structural colors in widgets must use
-`Theme.of(context).colorScheme` roles, not hardcoded `AppColors`. `AppColors` is only the fallback
-palette for `ColorScheme.fromSeed()` when no dynamic color is available and no user override is set.
-Priority badge colors in `todo.dart` are semantic (urgency), not structural.
+* **Create task sheet keyboard handling:** the sheet's scroll view pads by
+`MediaQuery.viewInsetsOf(context).bottom` so the save button stays reachable above the keyboard.
+* **Colours:** structural colours come from `Stv` tokens; the user accent only through
+`Stv.accent(context)` / `Stv.onAccent(context)` (= `colorScheme.primary/onPrimary`), never a
+hard-coded paper where the accent belongs (checkbox, active tab, primary button). Signal red is
+for overdue and destructive actions only. `AppColors`/priority badge colours in `todo.dart` are
+kept for the model's semantic API.
 * **Multi-select mode:** Triggered by long-press on any task card. Shows a bottom toolbar with
 selection count, select all/deselect all, batch complete, and batch delete. In multi-select mode,
 task cards use a selection checkbox instead of the toggle checkbox, and swipe actions are disabled
 (no `Dismissible`). The floating action button is hidden. Exiting multi-select (deselect all)
 restores normal mode.
-* **Overdue tasks:** Tasks with a past due date show a red shimmer animation (2s sweep cycle),
-a red-tinted background, and an auto-assigned "OVERDUE" badge (replacing the priority label).
-Completed overdue tasks show no highlight. The shimmer overlay uses `IgnorePointer` so taps
-pass through to the `InkWell` below.
+* **Overdue tasks:** a past due date gives the row the `Stv.signalTint` background, a 3 px red
+left edge and a red meta line starting with `OVERDUE ·`; priority cells stay. Completed
+overdue tasks show no highlight. (The old shimmer animation was dropped in the redesign.)
+The bell count on a row shows only reminders the user set (not the implicit at-due one).
 * **Reminder notifications:** Tasks can have multiple reminder offsets (minutes before due).
 `NotificationService` schedules separate notifications for each offset at `due - offset`.
 Tasks with a due date notify when the time/date is reached: with no explicit offsets they
@@ -322,13 +350,13 @@ the heartbeat vibration timer is cancelled after 5 seconds to match the animatio
 * **`copyWith` in Todo model:** Every field must use the `?? this.field` pattern (e.g.,
 `due: due ?? this.due`) so that `save()` calling `copyWith(updated: DateTime.now())` doesn't
 wipe fields that weren't explicitly passed.
-* **Entrance animation:** On first setup only, a heartbeat animation plays (~4s) with
-lub-dub scale pattern, ripple rings, and matching haptic feedback. Uses
-`MaterialPageRoute(fullscreenDialog: true)`. The `_safeDispose()` pattern prevents
+* **Entrance animation:** On first setup only, the `SplashScreen` heartbeat plays (~4s) with
+lub-dub scale pattern, square rings, a load bar and matching haptic feedback. Uses a
+200 ms fade `PageRouteBuilder`. The `_safeDispose()` pattern prevents
 double-dispose crashes. Animation waits for `connectFuture` so showcase notes are
 created while the animation plays.
 * **Home screen loading state:** `HomeScreen` accepts nullable `repo` parameter. When
-repo is null or `isLoading` is true, shows `CircularProgressIndicator`. The loading
+repo is null or `isLoading` is true, shows `StvLoading`. The loading
 check must be inside `ListenableBuilder` so it rebuilds when `notifyListeners()` fires.
 * **`vault_repository_test.dart` — `waitForReload()` helper:** Since `connect()` returns
 immediately, tests that need todos loaded must use `waitForReload()` which waits for
@@ -336,7 +364,7 @@ the first `notifyListeners()` callback via a `Completer`.
 
 ## Known issues (accepted for now)
 
-* None — `flutter test` passes in full (14 test files, 135 tests).
+* None — `flutter test` passes in full (15 test files, 150 tests).
 * `flutter build linux` needs `linux/data/com.listodo.todoz.{desktop,png}` and
   `linux/data/icons/`, which `linux/CMakeLists.txt` installs but which are **not
   committed** (they only exist in the owner's checkout) — fresh clones/worktrees fail
@@ -348,25 +376,31 @@ the first `notifyListeners()` callback via a `Completer`.
 * `url_launcher` package: `url_launcher: ^6.3.1` in `pubspec.yaml` (for link previews).
 * `file_picker` package: `file_picker: ^13.3.0` in `pubspec.yaml` (for file attachments).
 * `flutter_local_notifications` package: used for reminder notifications.
-* **Theme color:** `appTheme()` accepts an optional `seedColor` parameter. The
-  `DynamicColorBuilder` in `main.dart` provides the device's dynamic color;
-  `ColorPreferences` stores the user's override. Structural colors in widgets
-  should use `Theme.of(context).colorScheme` roles, not hardcoded `AppColors`.
-* **App icon:** Source is `App Icon.svg` — black rounded square with white checkmark and
-  subtle purple glow. Regenerated for all platforms (Android, iOS, macOS, Web, Windows)
-  using `rsvg-convert`.
+* **Theme color:** `appTheme(seedColor:)` takes the resolved accent (`AccentChoice.resolve`
+  with the `DynamicColorBuilder` colour); `null` = Paper.
+* **Fonts:** Hack is MIT/Bitstream-Vera licensed (not OFL); Fira Sans is OFL. Emoji use the
+  theme's `fontFamilyFallback: ['Noto Color Emoji']` (system font on device; the screenshot
+  harness loads `/usr/share/fonts/noto/NotoColorEmoji.ttf` when present).
+* Material date/time pickers are themed (square, Stv colours) but not redrawn.
 
 ## App icon
 
-* Source of truth: `App Icon.svg` (repo root). Rasterized to Android legacy
-  mipmaps (`mipmap-*/ic_launcher.png`) and iOS `AppIcon.appiconset` PNGs
-  (via ImageMagick + rsvg-convert). `flutter_launcher_icons` is not used.
+* Source of truth: `App Icon.svg` (repo root): ink #0A0A0A square with the Todoz mark —
+  a check of 15 paper cells on an 8×8 grid (`CHECK_CELLS`, 56/108 wide, 1 px gaps).
+  Rasterized with `rsvg-convert` to Android legacy mipmaps (`mipmap-*/ic_launcher.png`),
+  iOS `AppIcon.appiconset` (alpha removed), macOS `AppIcon.appiconset`, `web/favicon.png` +
+  `web/icons/*`, and `windows/runner/resources/app_icon.ico` (ImageMagick).
+  `flutter_launcher_icons` is not used.
 
 ## Style
 
-* Keep the MVP small: vault picker + todo list. The figcraft design has 16
-more screens; they are **out of scope** until asked.
+* Every screen of the SteviaSource design (frames 01–28) is implemented; new UI should
+reuse the components in `lib/widgets/stv.dart` rather than raw Material widgets.
 * Match existing naming: `repo`/`vaultPath`/`onSwitchVault` on `HomeScreen`,
-`AppColors.*` for every color, `appTheme()` for the theme.
+`Stv.*` for every color/text style, `Motion.*` for durations/curves, `appTheme()` for the theme.
+* Motion (principles of the animate / mobile-native guidance, applied by hand): ease-out
+`Cubic(0.23, 1, 0.32, 1)` for UI, drawer curve for sheets; press 120 ms, tab 200 ms, sheet
+in/out 280/200 ms; reduced motion → short fades. 48 dp targets, safe areas respected, no
+text selection on controls, haptics as before.
 * User's real vault: `~/Documents/Home` (contains `.obsidian`). Seeded test
 notes live in `~/Documents/Home/Todoz/todos/`.

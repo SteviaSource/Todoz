@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/app_shell.dart';
+import 'screens/splash_screen.dart';
 import 'screens/vault_selection_screen.dart';
 import 'services/color_preferences.dart';
 import 'services/notification_service.dart';
@@ -34,8 +35,8 @@ class TodozApp extends StatelessWidget {
   }
 }
 
-/// Resolves the effective seed color (user override > dynamic color > default)
-/// and builds the MaterialApp.
+/// Resolves the accent (Paper by default, Auto = device colour, or a
+/// swatch) and builds the MaterialApp.
 class _TodozAppWithColor extends StatefulWidget {
   const _TodozAppWithColor({this.darkSeedColor});
 
@@ -47,7 +48,7 @@ class _TodozAppWithColor extends StatefulWidget {
 }
 
 class _TodozAppWithColorState extends State<_TodozAppWithColor> {
-  Color? _seedColor;
+  AccentChoice _accent = const AccentChoice.paper();
 
   @override
   void initState() {
@@ -56,12 +57,9 @@ class _TodozAppWithColorState extends State<_TodozAppWithColor> {
   }
 
   Future<void> _loadSeed() async {
-    final userSeed = await ColorPreferences.getSeedColor();
+    final accent = await ColorPreferences.getAccent();
     if (!mounted) return;
-    setState(() {
-      // User override takes precedence; fall back to dynamic color.
-      _seedColor = userSeed ?? widget.darkSeedColor;
-    });
+    setState(() => _accent = accent);
   }
 
   /// Called from settings when the user picks a new color.
@@ -72,8 +70,8 @@ class _TodozAppWithColorState extends State<_TodozAppWithColor> {
     return MaterialApp(
       title: 'TODOZ',
       debugShowCheckedModeBanner: false,
-      theme: appTheme(seedColor: _seedColor),
-      darkTheme: appTheme(seedColor: _seedColor),
+      theme: appTheme(seedColor: _accent.resolve(widget.darkSeedColor)),
+      darkTheme: appTheme(seedColor: _accent.resolve(widget.darkSeedColor)),
       themeMode: ThemeMode.dark,
       home: VaultGate(onColorChanged: refresh),
     );
@@ -222,8 +220,8 @@ class _VaultGateState extends State<VaultGate> {
   @override
   Widget build(BuildContext context) {
     if (_booting) {
-      // Still checking vault reachability — show nothing (transparent).
-      return const Scaffold();
+      // Still checking vault reachability — the static splash.
+      return const SplashScreen();
     }
 
     if (_vaultPath == null) {

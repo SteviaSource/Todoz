@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/vault_backend.dart';
 import '../services/vault_repository.dart';
+import 'stv.dart';
 
 /// Returns true if the file is a previewable image type.
 bool isPreviewableImage(String fileName) {
@@ -68,6 +69,18 @@ String formatFileSize(int bytes) {
 }
 
 /// A clickable card that displays an attached file with preview support.
+/// Design glyph + tint for a file: PDFs get the signal red doc, images the
+/// image glyph, everything else a grey doc.
+(StvGlyph, Color) fileGlyphForName(String fileName) {
+  final ext = fileName.split('.').last.toLowerCase();
+  if (ext == 'pdf') return (StvGlyph.doc, Stv.signal);
+  if (isPreviewableImage(fileName) || ext == 'svg') return (StvGlyph.image, Stv.grey300);
+  return (StvGlyph.doc, Stv.grey300);
+}
+
+/// One attachment: images as a 104 dp square thumbnail (tap = preview,
+/// long-press = delete), other files as an outlined card with name, type
+/// and size, open and delete buttons.
 class AttachmentCard extends StatefulWidget {
   const AttachmentCard({
     super.key,
@@ -80,7 +93,6 @@ class AttachmentCard extends StatefulWidget {
   final String fileName;
   final String todoId;
   final VaultBackend backend;
-  /// Called after the attachment is deleted, so the parent can refresh its list.
   final VoidCallback? onDeleted;
 
   @override
@@ -104,458 +116,143 @@ class _AttachmentCardState extends State<AttachmentCard> {
       if (mounted) {
         setState(() {
           _fileSize = bytes.length;
-          if (isPreviewableImage(widget.fileName)) {
-            _imageBytes = Uint8List.fromList(bytes);
-          }
+          if (isPreviewableImage(widget.fileName)) _imageBytes = Uint8List.fromList(bytes);
           _loading = false;
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
-      }
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  /// Opens the file in the system's default app.
   Future<void> _openInApp() async {
     try {
       await widget.backend.openAttachment(widget.todoId, widget.fileName);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open file: $e'),
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
-    }
-  }
-
-  /// Tapping the card: show inline preview for images, open in app for others.
-  void _onTap() {
-    if (isPreviewableImage(widget.fileName) && _imageBytes != null) {
-      _showImagePreview();
-    } else {
-      _openInApp();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(stvSnackBar('Could not open file: $e'));
     }
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete attachment'),
-        content: Text('Delete "${widget.fileName}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: 'Delete attachment?',
+      body: '“${widget.fileName}” will be removed from your vault.',
     );
-    if (confirmed != true) return;
+    if (!ok) return;
     try {
       await widget.backend.deleteAttachment(widget.todoId, widget.fileName);
       if (mounted) {
         widget.onDeleted?.call();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Deleted "${widget.fileName}"'),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(stvSnackBar('Deleted “${widget.fileName}”'));
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not delete file: $e'),
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(stvSnackBar('Could not delete file: $e'));
     }
   }
 
   void _showImagePreview() {
-    if (_imageBytes == null) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      useRootNavigator: true,
-      builder: (ctx) => _ImagePreviewWrapper(
-        child: _ImagePreviewDialog(
-          imageBytes: _imageBytes!,
-          fileName: widget.fileName,
-          backend: widget.backend,
-          todoId: widget.todoId,
+    if (_imageBytes == null) {
+      _openInApp();
+      return;
+    }
+    showStvSheet<void>(
+      context,
+      fullHeight: true,
+      builder: (ctx) => StvSheetFrame(
+        title: widget.fileName,
+        expand: true,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StvIconButton(StvGlyph.open, tooltip: 'Open in app', size: 18, color: Stv.grey300, onPressed: () {
+              Navigator.pop(ctx);
+              _openInApp();
+            }),
+            StvIconButton(StvGlyph.trash, tooltip: 'Delete', size: 18, color: Stv.signal, onPressed: () {
+              Navigator.pop(ctx);
+              _delete();
+            }),
+          ],
         ),
+        child: InteractiveViewer(child: Center(child: Image.memory(_imageBytes!, fit: BoxFit.contain))),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Show image preview card for images
-    if (isPreviewableImage(widget.fileName)) {
-      return _buildImageCard(scheme);
-    }
-    // Show icon card for other files
-    return _buildIconCard(scheme);
+    if (isPreviewableImage(widget.fileName)) return _thumbnail();
+    return _fileCard();
   }
 
-  Widget _buildImageCard(ColorScheme scheme) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _onTap,
-        borderRadius: BorderRadius.circular(8),
+  Widget _thumbnail() {
+    return Semantics(
+      button: true,
+      label: 'Image ${widget.fileName}',
+      child: GestureDetector(
+        onTap: _showImagePreview,
+        onLongPress: _delete,
         child: Container(
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
+          width: 104,
+          height: 104,
+          color: Stv.selected,
+          child: _loading
+              ? const SizedBox.shrink()
+              : _imageBytes != null
+                  ? Image.memory(_imageBytes!, fit: BoxFit.cover, errorBuilder: (_, _, _) => _placeholder())
+                  : _placeholder(),
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder() =>
+      const Center(child: StvIcon(StvGlyph.image, size: 28, color: Stv.grey500));
+
+  Widget _fileCard() {
+    final (glyph, tint) = fileGlyphForName(widget.fileName);
+    final ext = widget.fileName.contains('.') ? widget.fileName.split('.').last.toUpperCase() : 'FILE';
+    return Tap(
+      onTap: _openInApp,
+      semanticLabel: 'Open ${widget.fileName}',
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.only(left: 14),
+        decoration: BoxDecoration(border: Border.all(color: Stv.line, width: Stv.outline)),
+        child: Row(
+          children: [
+            StvIcon(glyph, size: 18, color: tint),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-                    child: _loading
-                        ? Container(
-                            height: 150,
-                            color: scheme.surface,
-                            child: const Center(
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                              ),
-                            ),
-                          )
-                        : _imageBytes != null
-                            ? Image.memory(
-                                _imageBytes!,
-                                height: 150,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => _buildImagePlaceholder(),
-                              )
-                            : _buildImagePlaceholder(),
-                  ),
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: IconButton(
-                            icon: const Icon(Icons.open_in_new, size: 18, color: Colors.white),
-                            tooltip: 'Open in app',
-                            onPressed: _openInApp,
-                            constraints: const BoxConstraints(),
-                            padding: EdgeInsets.zero,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: IconButton(
-                            icon: const Icon(Icons.delete_outline, size: 18, color: Colors.white),
-                            tooltip: 'Delete',
-                            onPressed: _delete,
-                            constraints: const BoxConstraints(),
-                            padding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ],
-                    ),
+                  Text(widget.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: Stv.sansStyle(15)),
+                  const SizedBox(height: 2),
+                  Text(
+                    _loading ? '$ext · …' : '$ext · ${formatFileSize(_fileSize).toUpperCase()}',
+                    style: Stv.monoStyle(11, color: Stv.grey500),
                   ),
                 ],
               ),
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.fileName,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _loading ? '' : formatFileSize(_fileSize),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.outline,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildImagePlaceholder() {
-    final scheme = Theme.of(context).colorScheme;
-    final (icon, color) = fileIconForName(widget.fileName);
-    return Container(
-      height: 150,
-      color: scheme.surface,
-      child: Center(
-        child: Icon(icon, size: 48, color: color.withValues(alpha: 0.4)),
-      ),
-    );
-  }
-
-  Widget _buildIconCard(ColorScheme scheme) {
-    final (icon, color) = fileIconForName(widget.fileName);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, size: 22, color: color),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.fileName,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _loading ? 'Loading...' : formatFileSize(_fileSize),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.outline,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new, size: 18),
-                tooltip: 'Open in app',
-                onPressed: _openInApp,
-                padding: const EdgeInsets.all(4),
-                constraints: const BoxConstraints(),
-                color: scheme.secondary,
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 18),
-                tooltip: 'Delete',
-                onPressed: _delete,
-                padding: const EdgeInsets.all(4),
-                constraints: const BoxConstraints(),
-                color: Colors.redAccent,
-              ),
-            ],
-          ),
+            ),
+            StvIconButton(StvGlyph.trash, tooltip: 'Delete', size: 16, color: Stv.grey500, box: 44, onPressed: _delete),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Rounds the top corners and adds swipe-down-to-close.
-class _ImagePreviewWrapper extends StatefulWidget {
-  const _ImagePreviewWrapper({required this.child});
-  final Widget child;
-
-  @override
-  State<_ImagePreviewWrapper> createState() => _ImagePreviewWrapperState();
-}
-
-class _ImagePreviewWrapperState extends State<_ImagePreviewWrapper> {
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        top: true,
-        child: GestureDetector(
-          onVerticalDragEnd: (details) {
-            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
-              Navigator.of(context).pop();
-            }
-          },
-          child: Container(
-            alignment: Alignment.bottomCenter,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                ),
-                child: widget.child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Fullscreen image preview dialog.
-class _ImagePreviewDialog extends StatelessWidget {
-  const _ImagePreviewDialog({
-    required this.imageBytes,
-    required this.fileName,
-    required this.backend,
-    required this.todoId,
-  });
-
-  final Uint8List imageBytes;
-  final String fileName;
-  final VaultBackend backend;
-  final String todoId;
-
-  Future<void> _openInApp(BuildContext context) async {
-    Navigator.of(context).pop();
-    try {
-      await backend.openAttachment(todoId, fileName);
-    } catch (e) {
-      // Silently ignore — no app found
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Column(
-        mainAxisSize: MainAxisSize.max,
-        children: [
-          // Drag handle
-          Align(
-            alignment: Alignment.center,
-            child: Container(
-              width: 40,
-              height: 5,
-              decoration: BoxDecoration(
-                color: scheme.outlineVariant,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Header bar
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Text(
-                  fileName,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.open_in_new, size: 22),
-                  tooltip: 'Open in app',
-                  onPressed: () => _openInApp(context),
-                  color: scheme.secondary,
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: scheme.outlineVariant),
-          // Image content
-          Expanded(
-            child: Center(
-              child: InteractiveViewer(
-                child: Image.memory(
-                  imageBytes,
-                  fit: BoxFit.contain,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fetches and displays the attachments for a given todo.
+/// "ATTACHMENTS · n" and the attachments of a task, refreshed whenever the
+/// repository changes.
 class AttachmentsList extends StatefulWidget {
-  const AttachmentsList({
-    super.key,
-    required this.todoId,
-    required this.backend,
-    this.repo,
-  });
+  const AttachmentsList({super.key, required this.todoId, required this.backend, this.repo});
 
   final String todoId;
   final VaultBackend backend;
-  /// Optional repository reference to listen for reload events.
   final VaultRepository? repo;
 
   @override
@@ -569,21 +266,16 @@ class _AttachmentsListState extends State<AttachmentsList> {
   void initState() {
     super.initState();
     _attachmentsFuture = widget.backend.listAttachments(widget.todoId);
-    // Listen for repo changes and refresh the attachment list
-    if (widget.repo != null) {
-      widget.repo!.addListener(_onRepoChanged);
-    }
+    widget.repo?.addListener(_onRepoChanged);
   }
 
   @override
   void didUpdateWidget(AttachmentsList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Handle repo change
     if (oldWidget.repo != widget.repo) {
       oldWidget.repo?.removeListener(_onRepoChanged);
       widget.repo?.addListener(_onRepoChanged);
     }
-    // Handle todoId change
     if (oldWidget.todoId != widget.todoId) {
       _attachmentsFuture = widget.backend.listAttachments(widget.todoId);
     }
@@ -596,52 +288,57 @@ class _AttachmentsListState extends State<AttachmentsList> {
   }
 
   void _onRepoChanged() {
-    if (mounted) {
-      setState(() {
-        _attachmentsFuture = widget.backend.listAttachments(widget.todoId);
-      });
-    }
+    if (mounted) setState(() => _attachmentsFuture = widget.backend.listAttachments(widget.todoId));
   }
 
-  void _refresh() {
-    setState(() {
-      _attachmentsFuture = widget.backend.listAttachments(widget.todoId);
-    });
-  }
+  void _refresh() => _onRepoChanged();
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return FutureBuilder<List<String>>(
       future: _attachmentsFuture,
       builder: (context, snapshot) {
-        if (!snapshot.hasData || (snapshot.data?.isEmpty ?? true)) {
-          return const SizedBox.shrink();
-        }
-
-        final files = snapshot.data!;
+        final files = snapshot.data ?? const <String>[];
+        if (files.isEmpty) return const SizedBox.shrink();
+        final images = files.where(isPreviewableImage).toList();
+        final others = files.where((f) => !isPreviewableImage(f)).toList();
+        Widget card(String f) => AttachmentCard(
+              key: ValueKey('att-$f'),
+              fileName: f,
+              todoId: widget.todoId,
+              backend: widget.backend,
+              onDeleted: _refresh,
+            );
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 16),
-            Text(
-              'Attachments',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 6),
-            ...files.map((fileName) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: AttachmentCard(
-                    fileName: fileName,
-                    todoId: widget.todoId,
-                    backend: widget.backend,
-                    onDeleted: _refresh,
-                  ),
-                )),
+            const SizedBox(height: 22),
+            FieldLabel('Attachments · ${files.length}'),
+            const SizedBox(height: 2),
+            LayoutBuilder(builder: (context, c) {
+              // One image + files: the files sit next to the thumbnail (frame 08).
+              final beside = images.length == 1 && others.isNotEmpty;
+              final fileWidth = beside ? c.maxWidth - 116 : c.maxWidth;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final f in images) card(f),
+                  if (beside)
+                    SizedBox(
+                      width: fileWidth,
+                      child: Column(
+                        children: [
+                          for (final f in others)
+                            Padding(padding: const EdgeInsets.only(bottom: 8), child: card(f)),
+                        ],
+                      ),
+                    )
+                  else
+                    for (final f in others) SizedBox(width: fileWidth, child: card(f)),
+                ],
+              );
+            }),
           ],
         );
       },

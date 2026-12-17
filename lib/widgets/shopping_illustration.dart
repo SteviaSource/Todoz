@@ -1,14 +1,12 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import 'stv.dart';
 
-/// The shopping-bag illustration of frames 10 (all done, [done] = true)
-/// and 11 (first use, plus sign). Drawn with ColorScheme roles so it
-/// follows dynamic colour; only the amber sparkle is [AppColors.accent].
+/// Square shopping bag drawn on the 2 px line grid: an outlined bag with a
+/// handle; empty it shows a `+` made of cells, [done] shows the Todoz
+/// check. Used for a list that has never had items.
 class ShoppingIllustration extends StatelessWidget {
-  const ShoppingIllustration({super.key, this.done = false, this.size = 180});
+  const ShoppingIllustration({super.key, this.done = false, this.size = 128});
 
   final bool done;
   final double size;
@@ -17,134 +15,51 @@ class ShoppingIllustration extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox.square(
       dimension: size,
-      child: CustomPaint(
-        painter: _BagPainter(Theme.of(context).colorScheme, done: done),
-      ),
+      child: CustomPaint(painter: _BagPainter(done: done)),
     );
   }
 }
 
 class _BagPainter extends CustomPainter {
-  _BagPainter(this.scheme, {required this.done});
+  _BagPainter({required this.done});
 
-  final ColorScheme scheme;
   final bool done;
+
+  static const _plusCells = [(3, 1), (3, 2), (1, 3), (2, 3), (3, 3), (4, 3), (5, 3), (3, 4), (3, 5)];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width / 180;
-    canvas.scale(s);
-
-    // Backdrop disc.
-    canvas.drawCircle(
-      const Offset(90, 90),
-      88,
-      Paint()..color = scheme.primaryContainer.withValues(alpha: 0.45),
-    );
-
-    final stroke = Paint()
+    final u = size.width / 16; // 16-unit grid
+    final line = Paint()
+      ..color = Stv.line
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Baguette behind the bag (tertiary).
-    final bread = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(44, 26, 14, 52),
-      const Radius.circular(7),
-    );
-    canvas.save();
-    canvas.translate(51, 52);
-    canvas.rotate(-0.28);
-    canvas.translate(-51, -52);
-    canvas.drawRRect(bread, Paint()..color = scheme.surfaceContainerHigh);
-    canvas.drawRRect(bread, stroke..color = scheme.tertiary);
-    for (final y in [40.0, 50.0]) {
-      canvas.drawLine(Offset(47, y), Offset(55, y - 4), stroke..color = scheme.tertiary);
-    }
-    canvas.restore();
-
+      ..strokeWidth = 2;
     // Handle.
-    canvas.drawArc(
-      const Rect.fromLTWH(66, 30, 46, 46),
-      math.pi,
-      math.pi,
-      false,
-      stroke..color = scheme.primary,
-    );
+    canvas.drawRect(Rect.fromLTWH(5 * u, 1 * u, 6 * u, 4 * u), line);
+    // Bag body (covers the handle's lower half).
+    final body = Rect.fromLTWH(2 * u, 4 * u, 12 * u, 11 * u);
+    canvas.drawRect(body, Paint()..color = Stv.ink);
+    canvas.drawRect(body, line);
 
-    // Apple (secondary).
-    canvas.drawCircle(
-      const Offset(124, 52),
-      15,
-      Paint()..color = scheme.secondaryContainer,
-    );
-    canvas.drawCircle(const Offset(124, 52), 15, stroke..color = scheme.secondary);
-    final leaf = Path()
-      ..moveTo(126, 37)
-      ..quadraticBezierTo(132, 28, 142, 30)
-      ..quadraticBezierTo(136, 38, 126, 37);
-    canvas.drawPath(leaf, Paint()..color = scheme.secondary);
-
-    // Bag body.
-    final bag = Path()
-      ..moveTo(52, 62)
-      ..lineTo(128, 62)
-      ..lineTo(134, 148)
-      ..quadraticBezierTo(134, 152, 130, 152)
-      ..lineTo(50, 152)
-      ..quadraticBezierTo(46, 152, 46, 148)
-      ..close();
-    canvas.drawPath(bag, Paint()..color = scheme.surfaceContainerHigh);
-    canvas.drawPath(bag, stroke..color = scheme.primary);
-    canvas.drawCircle(const Offset(68, 68), 3, Paint()..color = scheme.primary);
-    canvas.drawCircle(const Offset(110, 68), 3, Paint()..color = scheme.primary);
-
-    // Centre mark.
-    const c = Offset(90, 108);
+    final cell = Paint()..color = Stv.paper;
     if (done) {
-      canvas.drawCircle(c, 22, Paint()..color = scheme.primary);
-      final check = Path()
-        ..moveTo(80, 108)
-        ..lineTo(87, 115)
-        ..lineTo(101, 100);
-      canvas.drawPath(
-        check,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..color = scheme.onPrimary,
-      );
+      // The Todoz check (8×8 grid), centred in the body.
+      const cells = [(0, 4), (1, 4), (1, 5), (2, 5), (2, 6), (3, 6), (3, 5), (4, 5), (4, 4), (5, 4), (5, 3), (6, 3),
+        (6, 2), (7, 2), (7, 1)];
+      final c = u * 0.9;
+      final ox = body.center.dx - 4 * c, oy = body.center.dy - 4.5 * c;
+      for (final (x, y) in cells) {
+        canvas.drawRect(Rect.fromLTWH(ox + x * c + 1, oy + y * c + 1, c - 2, c - 2), cell);
+      }
     } else {
-      final plus = Paint()
-        ..strokeWidth = 5
-        ..strokeCap = StrokeCap.round
-        ..color = scheme.primary;
-      canvas.drawLine(const Offset(90, 94), const Offset(90, 122), plus);
-      canvas.drawLine(const Offset(76, 108), const Offset(104, 108), plus);
+      final c = u * 0.9;
+      final ox = body.center.dx - 3.5 * c, oy = body.center.dy - 3.5 * c;
+      for (final (x, y) in _plusCells) {
+        canvas.drawRect(Rect.fromLTWH(ox + x * c + 1, oy + y * c + 1, c - 2, c - 2), cell..color = Stv.grey500);
+      }
     }
-
-    // Sparkles.
-    _sparkle(canvas, const Offset(156, 28), 7, AppColors.accent);
-    _sparkle(canvas, const Offset(22, 62), 5, scheme.primary);
-    _sparkle(canvas, const Offset(152, 112), 4, scheme.tertiary);
-    _sparkle(canvas, const Offset(30, 128), 3.5, AppColors.accent);
-  }
-
-  void _sparkle(Canvas canvas, Offset c, double r, Color color) {
-    final p = Path()
-      ..moveTo(c.dx, c.dy - r)
-      ..quadraticBezierTo(c.dx, c.dy, c.dx + r, c.dy)
-      ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy + r)
-      ..quadraticBezierTo(c.dx, c.dy, c.dx - r, c.dy)
-      ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy - r)
-      ..close();
-    canvas.drawPath(p, Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(covariant _BagPainter old) =>
-      old.scheme != scheme || old.done != done;
+  bool shouldRepaint(covariant _BagPainter old) => old.done != done;
 }
