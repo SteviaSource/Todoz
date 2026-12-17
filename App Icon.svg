@@ -1,21 +1,19 @@
 <svg width="108" height="108" viewBox="0 0 108 108" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- Black rounded square background -->
-  <rect width="108" height="108" rx="24" fill="#000000"/>
-  
-  <!-- Subtle inner border ring -->
-  <rect x="4" y="4" width="100" height="100" rx="20" stroke="#1A1A1A" stroke-width="1"/>
-  
-  <!-- Subtle purple glow behind checkmark -->
-  <circle cx="54" cy="54" r="32" fill="url(#purpleGlow)" opacity="0.15"/>
-  
-  <!-- White checkmark -->
-  <path d="M34 54 L48 68 L74 40" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  
-  <!-- Gradient definitions -->
-  <defs>
-    <radialGradient id="purpleGlow" cx="54" cy="54" r="32" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#9B60F7"/>
-      <stop offset="100%" stop-color="#9B60F7" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
+  <!-- Todoz · SteviaSource: ink square, check built from cells on an 8x8 grid (CHECK_CELLS) -->
+  <rect width="108" height="108" fill="#0A0A0A"/>
+  <rect x="26" y="54" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="33" y="54" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="33" y="61" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="40" y="61" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="40" y="68" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="47" y="68" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="47" y="61" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="54" y="61" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="54" y="54" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="61" y="54" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="61" y="47" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="68" y="47" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="68" y="40" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="75" y="40" width="6" height="6" fill="#FFFFFF"/>
+  <rect x="75" y="33" width="6" height="6" fill="#FFFFFF"/>
 </svg>

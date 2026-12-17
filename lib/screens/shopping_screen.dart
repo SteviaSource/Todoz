@@ -11,8 +11,10 @@ import '../services/app_feedback.dart';
 import '../services/shopping_repository.dart';
 import '../widgets/shopping_illustration.dart';
 import '../widgets/shopping_tile.dart';
+import '../widgets/stv.dart';
+import 'app_shell.dart' show TabEnter;
 
-/// The Shopping tab (frames 01, 02, 10, 11).
+/// The Shopping tab (design frames 18, 19, 27, 28).
 ///
 /// Buying and re-adding items is silent (no SnackBars): the tile's own
 /// pressed state is the feedback. Save errors show as `lastError` text.
@@ -166,10 +168,9 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
   Widget build(BuildContext context) {
     final repo = widget.repo;
     return repo == null
-        ? Scaffold(
-            appBar: AppBar(title: const Text('Shopping')),
-            body: _swipeable(const Center(child: CircularProgressIndicator())),
-            bottomNavigationBar: widget.bottomNavigationBar,
+        ? _scaffold(
+            header: const StvHeader(title: 'Shopping', mark: false),
+            body: const StvLoading(label: 'Loading lists'),
           )
         : ListenableBuilder(
             listenable: repo,
@@ -186,55 +187,62 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
         child: child,
       );
 
+  Widget _scaffold({required Widget header, required Widget body, Widget? fab}) => Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              header,
+              Expanded(child: TabEnter(child: _swipeable(body))),
+            ],
+          ),
+        ),
+        floatingActionButton: fab,
+        bottomNavigationBar: widget.bottomNavigationBar,
+      );
+
   Widget _build(BuildContext context, ShoppingRepository repo) {
     if (repo.isLoading) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Shopping')),
-        body: _swipeable(const Center(child: CircularProgressIndicator())),
-        bottomNavigationBar: widget.bottomNavigationBar,
+      return _scaffold(
+        header: const StvHeader(title: 'Shopping', mark: false),
+        body: const StvLoading(label: 'Loading lists'),
       );
     }
     final list = _current(repo);
     if (list == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Shopping')),
-        body: _swipeable(_firstUse(context, repo)),
-        bottomNavigationBar: widget.bottomNavigationBar,
+      return _scaffold(
+        header: const StvHeader(title: 'Shopping', mark: false),
+        body: _firstUse(context, repo),
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: _ListTitle(list: list, onTap: () => _openSwitcher(repo, list)),
+    return _scaffold(
+      header: StvHeader(
+        mark: false,
+        titleWidget: _ListTitle(list: list, onTap: () => _openSwitcher(repo, list)),
         actions: [
-          IconButton(
+          StvIconButton(
+            StvGlyph.sliders,
             tooltip: 'List settings',
-            icon: const Icon(Icons.settings_outlined),
             onPressed: () => _openSettings(repo, list),
           ),
-          const SizedBox(width: 4),
         ],
       ),
-      body: SafeArea(child: _swipeable(_listBody(context, repo, list))),
-      floatingActionButton: FloatingActionButton.extended(
-        elevation: 0,
-        onPressed: () {
-          AppFeedback.light();
-          showShoppingAddOverlay(context, repo: repo, fileName: list.fileName);
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Add items', style: TextStyle(fontWeight: FontWeight.w600)),
+      body: _listBody(context, repo, list),
+      fab: Padding(
+        padding: const EdgeInsets.only(right: 8, bottom: 8),
+        child: StvFab(
+          'Add items',
+          onPressed: () => showShoppingAddOverlay(context, repo: repo, fileName: list.fileName),
+        ),
       ),
-      bottomNavigationBar: widget.bottomNavigationBar,
     );
   }
 
-  // ------------------------------------------------------------ 01 / 02 / 10
+  // ------------------------------------------------------------ list
 
   Widget _listBody(BuildContext context, ShoppingRepository repo, ShoppingList list) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
     final categories = list.categories;
-    const pad = EdgeInsets.symmetric(horizontal: 16);
+    const pad = EdgeInsets.symmetric(horizontal: Stv.x);
 
     Widget grid(List<ShoppingItem> items, {required bool bought}) => SliverPadding(
           padding: pad,
@@ -267,9 +275,8 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       if (repo.lastError != null)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(repo.lastError!,
-                style: TextStyle(color: scheme.error, fontSize: 12), maxLines: 3),
+            padding: const EdgeInsets.fromLTRB(Stv.x, 12, Stv.x, 0),
+            child: Text(repo.lastError!, style: Stv.monoStyle(12, color: Stv.signal), maxLines: 3),
           ),
         ),
     ];
@@ -282,65 +289,37 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     } else if (categories.isEmpty) {
       // Empty list with history: a compact "All done" so the bought
       // tiles sit near the top, ready to tap back onto the list.
-      slivers.add(SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        sliver: SliverToBoxAdapter(child: _AllDoneBanner(list: list)),
-      ));
+      slivers.add(SliverToBoxAdapter(child: _AllDoneBanner(list: list)));
     } else {
-      final n = list.openCount;
       slivers.add(SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        padding: const EdgeInsets.fromLTRB(Stv.x, 16, Stv.x, 14),
         sliver: SliverToBoxAdapter(
-          child: Row(
-            children: [
-              Text(
-                '$n ${n == 1 ? 'item' : 'items'} · ${categories.length} '
-                '${categories.length == 1 ? 'category' : 'categories'}',
-                style: text.bodyMedium!.copyWith(color: scheme.outline),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Tap = bought · hold = edit',
-                  maxLines: 1,
-                  textAlign: TextAlign.end,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodyMedium!.copyWith(color: scheme.outline),
-                ),
-              ),
-            ],
-          ),
+          child: Text('TAP = BOUGHT · HOLD = EDIT', style: Stv.monoStyle(11, color: Stv.grey500, ls: 6)),
         ),
       ));
       for (final c in categories) {
         final items = list.itemsIn(c);
         slivers
           ..add(SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            padding: pad,
             sliver: SliverToBoxAdapter(
               child: ShoppingCategoryHeader(category: c, count: items.length),
             ),
           ))
           ..add(grid(items, bought: false))
-          ..add(const SliverToBoxAdapter(child: SizedBox(height: 14)));
+          ..add(const SliverToBoxAdapter(child: SizedBox(height: 22)));
       }
     }
 
     if (list.bought.isNotEmpty) {
       slivers
-        ..add(SliverPadding(
-          padding: pad,
-          sliver: SliverToBoxAdapter(
-            child: _RecentlyBoughtHeader(
-              count: list.bought.length,
-              divider: categories.isNotEmpty,
-            ),
-          ),
+        ..add(SliverToBoxAdapter(
+          child: _RecentlyBoughtHeader(count: list.bought.length),
         ))
         ..add(grid(list.bought, bought: true));
     }
     // Room for the FAB.
-    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 96)));
+    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 104)));
 
     return RefreshIndicator(
       onRefresh: repo.reload,
@@ -348,27 +327,26 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     );
   }
 
-  /// Big empty state for a list that has never been used.
+  /// Empty state for a list that has never been used.
   Widget _emptyList(BuildContext context, ShoppingList list) {
-    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ShoppingIllustration(),
-            const SizedBox(height: 24),
-            const Text(
-              'Nothing on the list yet',
+            const ShoppingIllustration(size: 112),
+            const SizedBox(height: 28),
+            Text(
+              'NOTHING ON\nTHE LIST YET',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+              style: Stv.monoStyle(26, color: Stv.paper, weight: FontWeight.w700, ls: 4, height: 1.25),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Text(
               'Tap “Add items” to fill ${list.title}.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant, height: 1.4),
+              style: Stv.sansStyle(15, color: Stv.grey300, height: 22 / 15),
             ),
           ],
         ),
@@ -376,75 +354,73 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     );
   }
 
-  // ------------------------------------------------------------ 11 first use
+  // ------------------------------------------------------------ first use
 
   Widget _firstUse(BuildContext context, ShoppingRepository repo) {
-    final scheme = Theme.of(context).colorScheme;
     final templates = ShoppingCatalogue.templates;
     final t = templates[_templateIndex];
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-        children: [
-          const Center(child: ShoppingIllustration()),
-          const SizedBox(height: 24),
-          const Text(
-            'Your first shopping list',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            "Tap tiles to fill it, tap again when it's in the cart. Lists are "
-            'Markdown notes in your vault, so Obsidian can open them too.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 15, color: scheme.onSurfaceVariant, height: 1.4),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Pick a start',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontWeight: FontWeight.w700, color: scheme.outline),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              for (var i = 0; i < templates.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _TemplateCard(
-                    template: templates[i],
-                    selected: i == _templateIndex,
-                    onTap: () {
-                      AppFeedback.selection();
-                      setState(() => _templateIndex = i);
-                    },
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Stv.x, 30, Stv.x, 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight - 54),
+          child: IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('( 01 )', style: Stv.monoStyle(28, color: Stv.grey500)),
+                const SizedBox(height: 10),
+                Text(
+                  'YOUR FIRST\nSHOPPING LIST',
+                  style: Stv.monoStyle(34, color: Stv.paper, weight: FontWeight.w700, height: 40 / 34),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  "Tap tiles to fill it, tap again when it's in the cart. Lists are "
+                  'Markdown notes in your vault, so Obsidian can open them too.',
+                  style: Stv.sansStyle(15, color: Stv.grey300, height: 22 / 15),
+                ),
+                const SizedBox(height: 26),
+                const FieldLabel('Pick a start'),
+                const SizedBox(height: 2),
+                for (var i = 0; i < templates.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _TemplateCard(
+                      template: templates[i],
+                      selected: i == _templateIndex,
+                      onTap: () {
+                        AppFeedback.selection();
+                        setState(() => _templateIndex = i);
+                      },
+                    ),
                   ),
+                const Spacer(),
+                const SizedBox(height: 24),
+                StvButton(
+                  'Create ${t.title}',
+                  key: const Key('shopping-create-first'),
+                  glyph: StvGlyph.plus,
+                  height: 56,
+                  expand: true,
+                  onPressed: () => _createFromTemplate(repo, t),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Saved as ${ShoppingList.folder}/${ShoppingList.slugify(t.title)}.md',
+                  textAlign: TextAlign.center,
+                  style: Stv.monoStyle(12, color: Stv.grey500),
                 ),
               ],
-            ],
+            ),
           ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            key: const Key('shopping-create-first'),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            onPressed: () => _createFromTemplate(repo, t),
-            icon: const Icon(Icons.add),
-            label: Text('Create “${t.title}”',
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Saved as ${ShoppingList.folder}/${ShoppingList.slugify(t.title)}.md',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: scheme.outline),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
+/// Header title: list emoji, caps name, chevron, "N OPEN".
 class _ListTitle extends StatelessWidget {
   const _ListTitle({required this.list, required this.onTap});
 
@@ -453,34 +429,33 @@ class _ListTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Switch list, current ${list.title}',
-      child: InkWell(
-        key: const Key('shopping-list-title'),
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          AppFeedback.selection();
-          onTap();
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(list.icon, style: const TextStyle(fontSize: 20)),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  list.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(Icons.expand_more),
-            ],
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        button: true,
+        label: 'Switch list, current ${list.title}',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const Key('shopping-list-title'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            AppFeedback.selection();
+            onTap();
+          },
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(list.icon, style: const TextStyle(fontSize: 18)),
+                const SizedBox(width: 12),
+                Flexible(child: Caps(list.title, size: 15)),
+                const SizedBox(width: 6),
+                const StvIcon(StvGlyph.chev, size: 16, color: Stv.paper),
+                const SizedBox(width: 8),
+                Text('${list.openCount} OPEN', style: Stv.monoStyle(12, color: Stv.grey500, ls: 4)),
+              ],
+            ),
           ),
         ),
       ),
@@ -488,38 +463,36 @@ class _ListTitle extends StatelessWidget {
   }
 }
 
+/// Seam + "RECENTLY BOUGHT n · TAP TO ADD AGAIN" (always expanded).
 class _RecentlyBoughtHeader extends StatelessWidget {
-  const _RecentlyBoughtHeader({required this.count, this.divider = true});
+  const _RecentlyBoughtHeader({required this.count});
 
   final int count;
-  final bool divider;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       key: const Key('shopping-recently-bought'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (divider) Divider(height: 1, color: scheme.outlineVariant),
+        const Seam(),
         Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 10),
+          padding: const EdgeInsets.fromLTRB(Stv.x, 16, Stv.x, 14),
           child: Row(
             children: [
-              Icon(Icons.history_rounded, size: 20, color: scheme.onSurfaceVariant),
+              const StvIcon(StvGlyph.undo, size: 16, color: Stv.grey300),
               const SizedBox(width: 10),
-              const Text('Recently bought',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              const SizedBox(width: 10),
-              Text('$count', style: TextStyle(color: scheme.outline, fontSize: 15)),
+              const Caps('Recently bought', size: 12, color: Stv.grey300),
+              const SizedBox(width: 8),
+              Text('$count', style: Stv.monoStyle(12, color: Stv.grey500)),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Tap to add again',
+                  'TAP TO ADD AGAIN',
                   maxLines: 1,
                   textAlign: TextAlign.end,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: scheme.outline, fontSize: 13),
+                  style: Stv.monoStyle(11, color: Stv.grey500, ls: 6),
                 ),
               ),
             ],
@@ -530,8 +503,8 @@ class _RecentlyBoughtHeader extends StatelessWidget {
   }
 }
 
-/// Compact "All done" header shown above "Recently bought" when every
-/// item on a used list is in the bag.
+/// Compact "All done" block above "Recently bought" when every item on a
+/// used list is in the bag.
 class _AllDoneBanner extends StatelessWidget {
   const _AllDoneBanner({required this.list});
 
@@ -539,39 +512,21 @@ class _AllDoneBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
+    return Padding(
       key: const Key('shopping-all-done'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(Stv.x, 22, Stv.x, 20),
+      child: Column(
         children: [
-          Icon(Icons.check_circle_rounded, size: 32, color: scheme.onSecondaryContainer),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('All done!',
-                    style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSecondaryContainer)),
-                const SizedBox(height: 2),
-                Text(
-                  'Everything on ${list.title} is in the bag.',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 14,
-                      color: scheme.onSecondaryContainer.withValues(alpha: 0.8)),
-                ),
-              ],
-            ),
+          const TodozMark(size: 48),
+          const SizedBox(height: 16),
+          Text('ALL DONE', style: Stv.monoStyle(28, color: Stv.paper, weight: FontWeight.w700, ls: 8)),
+          const SizedBox(height: 8),
+          Text(
+            'Everything on ${list.title} is in the bag.',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Stv.sansStyle(15, color: Stv.grey300),
           ),
         ],
       ),
@@ -579,6 +534,7 @@ class _AllDoneBanner extends StatelessWidget {
   }
 }
 
+/// First-use template row: paper when picked (with an ink check square).
 class _TemplateCard extends StatelessWidget {
   const _TemplateCard({required this.template, required this.selected, required this.onTap});
 
@@ -588,33 +544,54 @@ class _TemplateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? scheme.primaryContainer : Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: selected ? scheme.primary : scheme.outlineVariant,
-          width: selected ? 2 : 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+    final n = template.items.length;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: template.title,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-          child: Column(
+        child: AnimatedContainer(
+          duration: Motion.press,
+          curve: Motion.easeOut,
+          height: 76,
+          color: selected ? Stv.paper : Stv.raised,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
             children: [
-              Text(template.icon, style: const TextStyle(fontSize: 30)),
-              const SizedBox(height: 6),
-              Text(template.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              Text(template.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+              Text(template.icon, style: const TextStyle(fontSize: 24)),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      template.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Stv.sansStyle(17, color: selected ? Stv.ink : Stv.paper, weight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${template.subtitle} · $n items',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Stv.monoStyle(12, color: selected ? Stv.grey700 : Stv.grey500),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected)
+                Container(
+                  width: 24,
+                  height: 24,
+                  color: Stv.ink,
+                  alignment: Alignment.center,
+                  child: const StvIcon(StvGlyph.check, size: 16, color: Stv.paper, strokeWidth: 2),
+                ),
             ],
           ),
         ),

@@ -5,10 +5,12 @@ import '../models/todo.dart';
 import '../services/vault_repository.dart';
 import '../widgets/attachment_widget.dart';
 import '../widgets/markdown_body.dart';
+import '../widgets/stv.dart';
 
-/// Fullscreen dialog for editing task notes/description.
-/// Calls [onSave] with the edited text when the user presses Done.
-/// Returns null if the user cancels (closes the dialog).
+/// Fullscreen Markdown notes editor (design frame 10): close · NOTES
+/// EDITING · undo · save square; a format toolbar of seven cells
+/// (B, I, `, {}, •, 1., attach); Hack editor with a line-number gutter.
+/// Lists continue on Enter. Closing with unsaved changes asks first.
 Future<String?> showNotesEditor(
   BuildContext context, {
   String? initialText,
@@ -16,12 +18,11 @@ Future<String?> showNotesEditor(
   Todo? todo,
   VaultRepository? repo,
 }) {
-  // GlobalKey so the wrapper can access the dialog's controller text
   final dialogKey = GlobalKey<_NotesEditorDialogState>();
-  return showDialog<String?>(
-    context: context,
-    barrierDismissible: true,
-    useRootNavigator: true,
+  return showStvSheet<String?>(
+    context,
+    fullHeight: true,
+    topGap: 0,
     builder: (ctx) => _NotesEditorWrapper(
       dialogKey: dialogKey,
       hasUnsavedChanges: () => dialogKey.currentState?._hasUnsavedChanges ?? false,
@@ -58,13 +59,13 @@ class _NotesEditorDialog extends StatefulWidget {
 class _NotesEditorDialogState extends State<_NotesEditorDialog> {
   late final TextEditingController _controller;
   final FocusNode _focusNode = FocusNode();
-  bool _isEditing = false;
+  bool _isEditing = true;
   String _savedText = '';
-  // Undo stack: list of text states for Cmd+Z-style revert
   final List<String> _undoStack = [];
-  // Track previous text length and cursor offset for newline detection in onChanged
   int _previousTextLength = 0;
   int _previousCursorOffset = 0;
+
+  static final _editorStyle = Stv.monoStyle(14, color: Stv.paper, height: 22 / 14);
 
   @override
   void initState() {
@@ -90,12 +91,10 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
       setState(() {
         _savedText = text;
         _isEditing = false;
-        // Keep undo stack intact so user can still undo after saving
       });
     }
   }
 
-  /// Undo the last change (Cmd+Z style).
   void _undo() {
     if (_undoStack.length <= 1) return;
     setState(() {
@@ -104,153 +103,21 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
     });
   }
 
-  /// Push current text onto the undo stack.
   void _pushUndo() {
-    // Avoid duplicate consecutive entries
     if (_undoStack.isEmpty || _undoStack.last != _controller.text) {
-      setState(() {
-        _undoStack.add(_controller.text);
-      });
+      setState(() => _undoStack.add(_controller.text));
     }
   }
 
-  /// Whether the current text differs from the saved text.
   bool get _hasUnsavedChanges => _controller.text != _savedText;
 
-  /// Whether undo is available.
   bool get _canUndo => _undoStack.length > 1;
 
   void _toggleEdit() {
-    setState(() {
-      _isEditing = !_isEditing;
-    });
-    if (_isEditing) {
-      _focusNode.requestFocus();
-    }
+    setState(() => _isEditing = !_isEditing);
+    if (_isEditing) _focusNode.requestFocus();
   }
 
-  /// Display mode: rendered markdown preview.
-  Widget _buildDisplayMode(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = _controller.text.trim();
-    if (text.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.note_outlined, size: 64, color: scheme.outline),
-            const SizedBox(height: 16),
-            Text(
-              'No notes yet',
-              style: TextStyle(fontSize: 18, color: scheme.outline),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _toggleEdit,
-              style: TextButton.styleFrom(
-                foregroundColor: scheme.primary,
-              ),
-              child: const Text(
-                'Tap to add notes',
-                style: TextStyle(fontSize: 16),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MarkdownBody(text: text),
-          if (widget.todo != null && widget.repo != null)
-            AttachmentsList(todoId: widget.todo!.id, backend: widget.repo!.backend, repo: widget.repo),
-        ],
-      ),
-    );
-  }
-
-  /// Edit mode: raw text editor with formatting toolbar.
-  Widget _buildEditMode(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Container(
-          color: scheme.surface,
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _FormatButton(icon: Icons.format_bold, label: 'Bold', onPressed: _insertBold),
-              const SizedBox(width: 4),
-              _FormatButton(icon: Icons.format_italic, label: 'Italic', onPressed: _insertItalic),
-              const SizedBox(width: 4),
-              _FormatButton(icon: Icons.code, label: 'Inline code', onPressed: _insertInlineCode),
-              const SizedBox(width: 4),
-              _FormatButton(icon: Icons.code, label: 'Code block', onPressed: _insertCodeBlock, variant: 'block'),
-              const SizedBox(width: 8),
-              _FormatButton(icon: Icons.format_list_bulleted, label: 'Bullet list', onPressed: _insertBullet),
-              const SizedBox(width: 4),
-              _FormatButton(icon: Icons.format_list_numbered, label: 'Numbered list', onPressed: _insertNumbered),
-              const SizedBox(width: 8),
-              _FormatButton(
-                icon: Icons.attach_file,
-                label: 'Attach file',
-                onPressed: widget.todo != null && widget.repo != null ? _attachFile : () {},
-              ),
-            ],
-          ),
-        ),
-        Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 20),
-            child: TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              autofocus: true,
-              maxLines: null,
-              textInputAction: TextInputAction.newline,
-              style: TextStyle(
-                fontSize: 16,
-                height: 1.6,
-                color: scheme.onSurface,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Write your notes here…\n\nUse the toolbar above for formatting.',
-                hintStyle: const TextStyle(
-                  fontSize: 16,
-                  height: 1.6,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: scheme.outlineVariant),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.3)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: scheme.outlineVariant),
-                ),
-                contentPadding: const EdgeInsets.all(12),
-                filled: true,
-                fillColor: scheme.surface,
-              ),
-              onChanged: (text) {
-                _handleTextChanged(text);
-              },
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Insert markdown formatting at the cursor or wrap the selected text.
   void _insertFormat({required String before, required String after, String? newLineAfter}) {
     _pushUndo();
     final text = _controller.text;
@@ -409,94 +276,221 @@ class _NotesEditorDialogState extends State<_NotesEditorDialog> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${files.length} file${files.length > 1 ? 's' : ''} attached',
-            ),
-            duration: const Duration(seconds: 2),
-          ),
+          stvSnackBar('${files.length} file${files.length > 1 ? 's' : ''} attached',
+              duration: const Duration(seconds: 2)),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to attach file: $e'),
-            duration: const Duration(seconds: 3),
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(stvSnackBar('Failed to attach file: $e'));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Column(
-        mainAxisSize: MainAxisSize.max,
-        children: [
-          // Drag handle
-          Align(
-            alignment: Alignment.center,
-            child: Container(
-              width: 40,
-              height: 5,
-              decoration: BoxDecoration(
-                color: scheme.outlineVariant,
-                borderRadius: BorderRadius.circular(3),
+    final header = StvHeader(
+      leading: StvIconButton(StvGlyph.x, tooltip: 'Close', onPressed: () => Navigator.of(context).maybePop()),
+      title: 'Notes',
+      sub: _isEditing ? 'Editing' : null,
+      actions: [
+        if (_isEditing) ...[
+          StvIconButton(StvGlyph.undo, tooltip: 'Undo', color: Stv.grey300, onPressed: _canUndo ? _undo : null),
+          Tooltip(
+            message: 'Save',
+            excludeFromSemantics: true,
+            child: Semantics(
+              button: true,
+              label: 'Save',
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _save,
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: PressFeedback(
+                      scale: true,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        color: Stv.accent(context),
+                        child: Center(
+                          child: StvIcon(StvGlyph.check, size: 20, color: Stv.onAccent(context), strokeWidth: 2.2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          // Header bar
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Text(
-                  'Notes',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
-                  ),
+        ] else
+          StvIconButton(StvGlyph.edit, tooltip: 'Edit', onPressed: _toggleEdit),
+      ],
+    );
+    return Material(
+      color: Stv.ink,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            if (_isEditing) ...[_toolbar(), const Seam()],
+            Expanded(child: _isEditing ? _editor() : _display()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toolbar() {
+    final canAttach = widget.todo != null && widget.repo != null;
+    final tools = <(Widget, String, VoidCallback?)>[
+      (Text('B', style: Stv.monoStyle(16, color: Stv.paper, weight: FontWeight.w700)), 'Bold', _insertBold),
+      (Text('I', style: Stv.sansStyle(17, fontStyle: FontStyle.italic)), 'Italic', _insertItalic),
+      (Text('`', style: Stv.monoStyle(16, color: Stv.paper)), 'Inline code', _insertInlineCode),
+      (Text('{}', style: Stv.monoStyle(16, color: Stv.paper)), 'Code block', _insertCodeBlock),
+      (Text('•', style: Stv.monoStyle(16, color: Stv.paper)), 'Bullet list', _insertBullet),
+      (Text('1.', style: Stv.monoStyle(16, color: Stv.paper)), 'Numbered list', _insertNumbered),
+      (StvIcon(StvGlyph.clip, size: 18, color: canAttach ? Stv.paper : Stv.grey500), 'Attach file',
+          canAttach ? _attachFile : null),
+    ];
+    return SizedBox(
+      height: 50,
+      child: Row(
+        children: [
+          for (var i = 0; i < tools.length; i++) ...[
+            if (i > 0) const SizedBox(width: 1, height: 50, child: ColoredBox(color: Stv.hair)),
+            Expanded(
+              child: Tooltip(
+                message: tools[i].$2,
+                excludeFromSemantics: true,
+                child: Tap(
+                  onTap: tools[i].$3,
+                  semanticLabel: tools[i].$2,
+                  child: SizedBox(height: 50, child: Center(child: tools[i].$1)),
                 ),
-                const Spacer(),
-                if (_isEditing && _canUndo)
-                  IconButton(
-                    icon: Icon(Icons.undo, color: scheme.onSurfaceVariant),
-                    onPressed: _undo,
-                    tooltip: 'Undo',
-                  ),
-                if (_isEditing)
-                  IconButton(
-                    icon: Icon(Icons.check, color: scheme.primary),
-                    onPressed: _save,
-                    tooltip: 'Save',
-                  )
-                else
-                  IconButton(
-                    icon: Icon(Icons.edit, color: scheme.primary),
-                    onPressed: _toggleEdit,
-                    tooltip: 'Edit',
-                  ),
-              ],
+              ),
             ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _editor() {
+    return LayoutBuilder(
+      builder: (context, c) {
+        final textWidth = c.maxWidth - 44 - Stv.x;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 22, bottom: 40),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 44,
+                child: ListenableBuilder(
+                  listenable: _controller,
+                  builder: (context, _) => _Gutter(text: _controller.text, width: textWidth, style: _editorStyle),
+                ),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  autofocus: true,
+                  maxLines: null,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  style: _editorStyle,
+                  cursorColor: Stv.paper,
+                  cursorWidth: 2,
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hintText: 'Write your notes here…',
+                    hintStyle: Stv.monoStyle(14, color: Stv.grey500, height: 22 / 14),
+                  ),
+                  onChanged: _handleTextChanged,
+                ),
+              ),
+              const SizedBox(width: Stv.x),
+            ],
           ),
-          Divider(height: 1, color: scheme.outlineVariant),
-          // Content
-          Expanded(
-            child: _isEditing ? _buildEditMode(context) : _buildDisplayMode(context),
-          ),
+        );
+      },
+    );
+  }
+
+  Widget _display() {
+    final text = _controller.text.trim();
+    if (text.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Caps('No notes yet', size: 14),
+            const SizedBox(height: 20),
+            StvButton('Add notes', kind: StvButtonKind.ghost, glyph: StvGlyph.edit, onPressed: _toggleEdit),
+          ],
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(Stv.x, 20, Stv.x, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MarkdownBody(text: text),
+          if (widget.todo != null && widget.repo != null)
+            AttachmentsList(todoId: widget.todo!.id, backend: widget.repo!.backend, repo: widget.repo),
         ],
       ),
     );
   }
 }
 
-/// Rounds the top corners and adds swipe-down-to-close.
+/// Line numbers that follow soft-wrapped lines: each logical line gets as
+/// many 22 dp rows as it wraps to at [width].
+class _Gutter extends StatelessWidget {
+  const _Gutter({required this.text, required this.width, required this.style});
+
+  final String text;
+  final double width;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = text.split('\n');
+    final scaler = MediaQuery.textScalerOf(context);
+    final rows = <Widget>[];
+    for (var i = 0; i < lines.length; i++) {
+      final painter = TextPainter(
+        text: TextSpan(text: lines[i].isEmpty ? ' ' : lines[i], style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout(maxWidth: width > 0 ? width : double.infinity);
+      final h = painter.height;
+      painter.dispose();
+      rows.add(SizedBox(
+        height: h,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Text(
+            '${i + 1}'.padLeft(2),
+            style: Stv.monoStyle(13, color: const Color(0xFF3A3A3A), height: 22 / 13),
+          ),
+        ),
+      ));
+    }
+    return ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows));
+  }
+}
+
 class _NotesEditorWrapper extends StatefulWidget {
   const _NotesEditorWrapper({
     required this.dialogKey,
@@ -514,42 +508,25 @@ class _NotesEditorWrapper extends StatefulWidget {
 }
 
 class _NotesEditorWrapperState extends State<_NotesEditorWrapper> {
-  /// Get the current text from the dialog's controller via GlobalKey
-  String _getCurrentText() {
-    return widget.dialogKey.currentState?._controller.text ?? '';
-  }
+  String _getCurrentText() => widget.dialogKey.currentState?._controller.text ?? '';
 
   Future<void> _dismiss() async {
     if (widget.hasUnsavedChanges()) {
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Unsaved changes'),
-          content: const Text('You have unsaved changes. What would you like to do?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop('discard'),
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.red,
-              ),
-              child: const Text('Discard'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop('save'),
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+      final choice = await showStvDialog<String>(
+        context,
+        title: 'Unsaved changes',
+        body: 'You have unsaved changes. Save them before closing?',
+        actions: const [
+          StvAction('Discard', 'discard', kind: StvActionKind.danger),
+          StvAction('Save', 'save', kind: StvActionKind.primary),
+        ],
       );
       if (choice == 'save') {
-        // Save the current text and close
-        final text = _getCurrentText();
-        await widget.onSave(text);
+        await widget.onSave(_getCurrentText());
         if (mounted) Navigator.of(context).pop();
       } else if (choice == 'discard') {
         if (mounted) Navigator.of(context).pop();
       }
-      // If null (cancelled), do nothing
       return;
     }
     if (mounted) Navigator.of(context).pop();
@@ -557,74 +534,13 @@ class _NotesEditorWrapperState extends State<_NotesEditorWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         _dismiss();
       },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          top: true,
-          child: GestureDetector(
-            onVerticalDragEnd: (details) {
-              if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
-                _dismiss();
-              }
-            },
-            onTap: () {
-              // Tapping the backdrop dismisses the dialog
-              _dismiss();
-            },
-            child: Container(
-              alignment: Alignment.bottomCenter,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                  ),
-                  child: widget.child,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A single formatting toolbar button.
-class _FormatButton extends StatelessWidget {
-  const _FormatButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.variant,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
-  final String? variant;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final displayIcon = variant == 'block' ? Icons.density_medium : icon;
-    return Tooltip(
-      message: label,
-      child: IconButton(
-        icon: Icon(displayIcon, size: 20, color: scheme.onSurfaceVariant),
-        onPressed: onPressed,
-        tooltip: label,
-        padding: const EdgeInsets.all(8),
-        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-      ),
+      child: widget.child,
     );
   }
 }

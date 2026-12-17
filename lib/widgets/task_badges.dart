@@ -2,178 +2,86 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/todo.dart';
+import 'stv.dart';
 
-/// Attachment badge types that appear on task cards.
+/// Attachment badge types that appear on task rows (outlined pill tags).
 enum AttachmentBadgeType {
-  link(Icons.link, Colors.amber, 'Link'),
-  pdf(Icons.picture_as_pdf, Colors.redAccent, 'PDF'),
-  image(Icons.image, Colors.tealAccent, 'Image');
+  link(StvGlyph.link, 'Link'),
+  pdf(StvGlyph.doc, 'PDF'),
+  image(StvGlyph.image, 'Img');
 
-  const AttachmentBadgeType(this.icon, this.color, this.label);
-  final IconData icon;
-  final Color color;
+  const AttachmentBadgeType(this.glyph, this.label);
+  final StvGlyph glyph;
   final String label;
 }
 
-/// Colored badge pill for a task's priority level.
-/// When [isOverdue] is true, shows "OVERDUE" instead of the priority label.
+/// Priority as data: TODAY = inverted tag, high/medium/low = 3/2/1 filled
+/// cells, none = nothing. Overdue is told by the meta line and the red row,
+/// not by the priority mark.
 class TaskPriorityBadge extends StatelessWidget {
-  const TaskPriorityBadge({
-    super.key,
-    required this.priority,
-    this.isOverdue = false,
-  });
+  const TaskPriorityBadge({super.key, required this.priority, this.isOverdue = false});
 
   final TodoPriority priority;
   final bool isOverdue;
 
   @override
-  Widget build(BuildContext context) {
-    if (isOverdue) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        decoration: BoxDecoration(
-          color: const Color(0xFFCF6679),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          'OVERDUE',
-          style: const TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: priority.badgeColor,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        priority.label,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: priority.badgeTextColor,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PriorityCells(priority: priority);
 }
 
-/// Neutral small chip used for legacy free-text categories.
+/// Neutral pill tag for legacy free-text categories.
 class TaskInfoChip extends StatelessWidget {
-  const TaskInfoChip({super.key, required this.label});
+  const TaskInfoChip({super.key, required this.label, this.glyph});
 
   final String label;
+  final StvGlyph? glyph;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        border: Border.all(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: scheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => StvTag(label, glyph: glyph);
 }
 
-/// Small icon badge for an attachment type on a task card.
+/// Pill tag for an attachment type (LINK · PDF · IMG).
 class TaskAttachmentBadge extends StatelessWidget {
-  const TaskAttachmentBadge({super.key, required this.type});
+  const TaskAttachmentBadge({super.key, required this.type, this.dim = false});
 
   final AttachmentBadgeType type;
+  final bool dim;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: BoxDecoration(
-        color: type.color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: type.color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(type.icon, size: 12, color: type.color),
-          const SizedBox(width: 3),
-          Text(
-            type.label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: type.color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      StvTag(type.label, glyph: type.glyph, color: dim ? Stv.grey500 : Stv.grey300, height: 20);
 }
 
-/// Small icon badge for a task that has configured reminders.
-/// Shows only the notification icon and count number.
+/// Bell + reminder count, in the meta colour.
 class TaskReminderBadge extends StatelessWidget {
-  const TaskReminderBadge({super.key, required this.count});
+  const TaskReminderBadge({super.key, required this.count, this.color = Stv.grey300});
 
   final int count;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFD54F).withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFFFD54F).withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.notifications_active_rounded, size: 11, color: Color(0xFFFFD54F)),
-          const SizedBox(width: 2),
-          Text(
-            '$count',
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFFFFD54F),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+        label: '$count reminder${count == 1 ? '' : 's'}',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StvIcon(StvGlyph.bell, size: 13, color: color, strokeWidth: 1.5),
+            const SizedBox(width: 4),
+            Text('$count', style: Stv.monoStyle(12, color: color)),
+          ],
+        ),
+      );
 }
 
-/// Due-date chip; shows a time-of-day suffix when the due date has one.
-/// Overdue tasks are highlighted in red with an alert icon.
+/// Due date in Hack caps ("TODAY · 9:30 AM"). Overdue = signal red.
 class TaskDueChip extends StatelessWidget {
-  const TaskDueChip({
-    super.key,
-    required this.todo,
-    required this.now,
-    required this.hot,
-  });
+  const TaskDueChip({super.key, required this.todo, required this.now, required this.hot});
 
   final Todo todo;
   final DateTime now;
   final bool hot;
 
+  /// Today / Tomorrow / Yesterday, else `MMM d`.
   static String dueLabel(DateTime d, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     final due = DateTime(d.year, d.month, d.day);
@@ -184,56 +92,47 @@ class TaskDueChip extends StatelessWidget {
     return DateFormat('MMM d').format(d);
   }
 
+  static bool hasTime(DateTime d) => !(d.hour == 0 && d.minute == 0 && d.second == 0 && d.millisecond == 0);
+
   String get label {
     final d = todo.due!;
-    final isDateOnly = d.hour == 0 && d.minute == 0 && d.second == 0 && d.millisecond == 0;
-    if (isDateOnly) return dueLabel(d, now);
+    if (!hasTime(d)) return dueLabel(d, now);
     return '${dueLabel(d, now)} · ${DateFormat('h:mm a').format(d)}';
   }
 
   bool get isOverdue => todo.isOverdue;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final overdue = isOverdue;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: overdue
-            ? const Color(0xFFCF6679).withValues(alpha: 0.25)
-            : hot
-                ? scheme.secondary
-                : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: overdue
-              ? const Color(0xFFCF6679)
-              : hot
-                  ? scheme.secondary
-                  : scheme.outlineVariant,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (overdue)
-            const Icon(Icons.warning_amber_rounded, size: 13, color: Color(0xFFCF6679)),
-          if (overdue) const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: overdue ? FontWeight.w700 : FontWeight.w600,
-              color: overdue
-                  ? const Color(0xFFCF6679)
-                  : hot
-                      ? scheme.onSecondary
-                      : scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
+  Widget build(BuildContext context) => Text(
+        Stv.caps(label),
+        style: Stv.monoStyle(12, color: isOverdue ? Stv.signal : (hot ? Stv.paper : Stv.grey300), ls: 4),
+      );
+}
+
+/// The Hack meta line under a task title (design frame 05):
+/// `OVERDUE · YESTERDAY 6:00 PM`, `TODAY · 10:00 AM`, `FRI, DEC 19`,
+/// `NO DUE DATE`, `DEC 12 · DONE`; a legacy free-text category is appended.
+String taskMetaLine(Todo todo, DateTime now) {
+  final parts = <String>[];
+  final d = todo.due;
+  if (todo.completed) {
+    if (d != null) parts.add(DateFormat('MMM d').format(d));
+    parts.add('Done');
+  } else if (d == null) {
+    parts.add('No due date');
+  } else {
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = DateTime(d.year, d.month, d.day).difference(today).inDays;
+    final day = diff.abs() <= 1 ? TaskDueChip.dueLabel(d, now) : DateFormat('EEE, MMM d').format(d);
+    final time = TaskDueChip.hasTime(d) ? DateFormat('h:mm a').format(d) : null;
+    if (todo.isOverdue) {
+      parts.add('Overdue');
+      parts.add(time == null ? day : '$day $time');
+    } else {
+      parts.add(day);
+      if (time != null) parts.add(time);
+    }
   }
+  if (todo.category.isNotEmpty) parts.add(todo.category);
+  return Stv.caps(parts.join(' · '));
 }

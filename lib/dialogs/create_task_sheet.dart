@@ -6,66 +6,23 @@ import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/vault_repository.dart';
 import '../widgets/attachment_widget.dart';
-import '../widgets/markdown_body.dart';
+import '../widgets/stv.dart';
 import 'notes_editor_dialog.dart';
 
-/// Bottom sheet for creating (or editing, when [todo] is given) a task:
-/// title, notes, priority selector, due date + time, space.
+/// Sheet for creating (or editing, when [todo] is given) a task (design
+/// frame 09): title, priority segments, category chips, due date + time,
+/// reminder chips, notes preview, attachments and SAVE TASK.
 Future<void> showCreateTaskSheet(
   BuildContext context,
   VaultRepository repo, {
   Todo? todo,
 }) {
-  return showDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    useRootNavigator: true,
-    builder: (ctx) => _CreateTaskSheetWrapper(
-      child: _CreateTaskSheetPage(repo: repo, todo: todo),
-    ),
+  return showStvSheet<void>(
+    context,
+    fullHeight: true,
+    topGap: 28,
+    builder: (_) => _CreateTaskSheetPage(repo: repo, todo: todo),
   );
-}
-
-/// Rounds the top corners and adds swipe-down-to-close.
-class _CreateTaskSheetWrapper extends StatefulWidget {
-  const _CreateTaskSheetWrapper({required this.child});
-  final Widget child;
-
-  @override
-  State<_CreateTaskSheetWrapper> createState() => _CreateTaskSheetWrapperState();
-}
-
-class _CreateTaskSheetWrapperState extends State<_CreateTaskSheetWrapper> {
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        top: true,
-        child: GestureDetector(
-          onVerticalDragEnd: (details) {
-            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
-              Navigator.of(context).pop();
-            }
-          },
-          child: Container(
-            alignment: Alignment.bottomCenter,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                ),
-                child: widget.child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _CreateTaskSheetPage extends StatefulWidget {
@@ -135,15 +92,6 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
       initialDate: _due ?? now,
       firstDate: now.subtract(const Duration(days: 365)),
       lastDate: now.add(const Duration(days: 365 * 5)),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: Theme.of(ctx).colorScheme.primary,
-            brightness: Brightness.dark,
-          ),
-        ),
-        child: child!,
-      ),
     );
     if (picked != null) {
       setState(() {
@@ -290,22 +238,13 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${files.length} file${files.length > 1 ? 's' : ''} attached',
-            ),
-            duration: const Duration(seconds: 2),
-          ),
+          stvSnackBar('${files.length} file${files.length > 1 ? 's' : ''} attached',
+              duration: const Duration(seconds: 2)),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to attach file: $e'),
-            duration: const Duration(seconds: 3),
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(stvSnackBar('Failed to attach file: $e'));
       }
     }
   }
@@ -329,12 +268,7 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
         AppFeedback.wompWomp();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Reminder would have already fired (${_formatReminderLabel(minutes)} before due).',
-              ),
-              duration: const Duration(seconds: 3),
-            ),
+            stvSnackBar('Reminder would have already fired (${_formatReminderLabel(minutes)} before due).'),
           );
         }
         return;
@@ -359,157 +293,102 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
   }
 
   Future<void> _pickCustomReminder() async {
-    // Show a simple dialog to pick custom minutes
     final controller = TextEditingController();
-    final result = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Custom reminder'),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(),
-          decoration: const InputDecoration(
-            hintText: 'Minutes before due',
-            labelText: 'Minutes',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
-          ),
-          FilledButton(
-            onPressed: () {
-              final minutes = int.tryParse(controller.text.trim());
-              if (minutes != null && minutes > 0 && minutes <= 10080) {
-                Navigator.pop(ctx, minutes);
-              }
-            },
-            child: const Text('Add'),
-          ),
-        ],
+    final result = await showStvDialog<int?>(
+      context,
+      title: 'Custom reminder',
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(),
+        style: Stv.sansStyle(16),
+        decoration: const InputDecoration(hintText: 'Minutes before due'),
       ),
+      actions: const [
+        StvAction<int?>('Cancel', null),
+        StvAction<int?>('Add', -1, kind: StvActionKind.primary),
+      ],
     );
-    if (result != null) {
-      _toggleReminder(result);
-    }
+    final minutes = result == -1 ? int.tryParse(controller.text.trim()) : null;
+    controller.dispose();
+    if (minutes == null || minutes <= 0 || minutes > 10080) return;
+    _toggleReminder(minutes);
   }
+
+  void _addNewSpace() {
+    final name = _newSpaceCtrl.text.trim();
+    if (name.isEmpty) return;
+    setState(() {
+      _space = name;
+      _showNewSpaceInput = false;
+    });
+    widget.repo.addSpace(name);
+    _newSpaceCtrl.clear();
+  }
+
+  static const _presets = <(String, int)>[('15m', 15), ('30m', 30), ('1h', 60), ('2h', 120)];
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final viewInsets = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 8, 20, 16 + viewInsets),
-      child: Column(
-        mainAxisSize: MainAxisSize.max,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.center,
-            child: Container(
-              width: 40,
-              height: 5,
-              decoration: BoxDecoration(
-                color: scheme.outlineVariant,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            widget.todo == null ? 'New task' : 'Edit task',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
+    final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
+    final customReminders = _reminders.where((m) => !_presets.any((p) => p.$2 == m)).toList();
+    final spaces = {...widget.repo.spaces, if (_space.isNotEmpty) _space}.toList();
+    return StvSheetFrame(
+      title: widget.todo == null ? 'New task' : 'Edit task',
+      expand: true,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: viewInsets),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Expanded(
               child: Form(
                 key: _formKey,
                 child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(Stv.x, 20, Stv.x, 20),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const FieldLabel('Title'),
                       TextFormField(
+                        key: const Key('task-title-field'),
                         controller: _titleCtrl,
                         autofocus: widget.todo == null,
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          hintText: 'Title',
-                          labelText: 'Title',
-                          prefixIcon: Icon(Icons.title, size: 20),
-                        ),
-                        validator: (v) =>
-                            (v == null || v.trim().isEmpty) ? 'Give it a title' : null,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: Stv.sansStyle(16),
+                        decoration: const InputDecoration(hintText: 'What needs doing?'),
+                        validator: (v) => (v == null || v.trim().isEmpty) ? 'Give it a title' : null,
                       ),
-                      const SizedBox(height: 14),
-                      Row(
+                      const SizedBox(height: 20),
+                      const FieldLabel('Priority'),
+                      _PrioritySegments(
+                        value: _priority,
+                        onChanged: (v) {
+                          AppFeedback.selection();
+                          setState(() => _priority = v);
+                          if (v == TodoPriority.today) _setToday();
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      const FieldLabel('Category'),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          Expanded(
-                            child: DropdownButtonFormField<TodoPriority>(
-                              initialValue: _priority,
-                              decoration: InputDecoration(
-                                labelText: 'Priority',
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              ),
-                              items: TodoPriority.values.map((p) {
-                                return DropdownMenuItem<TodoPriority>(
-                                  value: p,
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 12,
-                                        height: 12,
-                                        decoration: BoxDecoration(
-                                          color: p.badgeColor,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(p.label),
-                                    ],
-                                  ),
-                                );
-                              }).toList(),
-                              onChanged: (v) {
-                                if (v != null) {
-                                  setState(() => _priority = v);
-                                  if (v == TodoPriority.today) {
-                                    _setToday();
-                                  }
-                                }
-                              },
+                          for (final s in spaces)
+                            StvChip(
+                              s,
+                              on: s == _space && !_showNewSpaceInput,
+                              onTap: () => setState(() {
+                                _space = s;
+                                _showNewSpaceInput = false;
+                              }),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _space.isNotEmpty ? _space : null,
-                              decoration: InputDecoration(
-                                labelText: 'Category',
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              ),
-                              items: widget.repo.spaces.map((s) {
-                                return DropdownMenuItem<String>(
-                                  value: s,
-                                  child: Text(s),
-                                );
-                              }).toList(),
-                              onChanged: (v) {
-                                if (v != null) {
-                                  setState(() {
-                                    _space = v;
-                                    _showNewSpaceInput = false;
-                                  });
-                                }
-                              },
-                            ),
+                          StvChip(
+                            '+ New',
+                            on: _showNewSpaceInput,
+                            onTap: () => setState(() => _showNewSpaceInput = !_showNewSpaceInput),
                           ),
                         ],
                       ),
@@ -522,319 +401,302 @@ class _CreateTaskSheetPageState extends State<_CreateTaskSheetPage> {
                                 controller: _newSpaceCtrl,
                                 textCapitalization: TextCapitalization.words,
                                 autofocus: true,
-                                decoration: const InputDecoration(
-                                  hintText: 'Category name',
-                                ),
-                                onSubmitted: (v) {
-                                  final name = v.trim();
-                                  if (name.isNotEmpty) {
-                                    setState(() {
-                                      _space = name;
-                                      _showNewSpaceInput = false;
-                                    });
-                                    widget.repo.addSpace(name);
-                                  }
-                                },
+                                style: Stv.sansStyle(16),
+                                decoration: const InputDecoration(hintText: 'Category name'),
+                                onSubmitted: (_) => _addNewSpace(),
                               ),
                             ),
                             const SizedBox(width: 8),
-                            FilledButton(
-                              style: FilledButton.styleFrom(backgroundColor: scheme.primary),
-                              onPressed: () {
-                                final name = _newSpaceCtrl.text.trim();
-                                if (name.isNotEmpty) {
-                                  setState(() {
-                                    _space = name;
-                                    _showNewSpaceInput = false;
-                                  });
-                                  widget.repo.addSpace(name);
-                                }
-                              },
-                              child: const Text('Add'),
+                            SizedBox(
+                              width: 96,
+                              child: StvButton('Add', kind: StvButtonKind.ghost, expand: true, onPressed: _addNewSpace),
                             ),
                           ],
                         ),
                       ],
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 20),
+                      const FieldLabel('Due'),
                       Row(
                         children: [
                           Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _pickDate,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor:
-                                    _due != null ? scheme.secondary : scheme.onSurfaceVariant,
-                                side: BorderSide(
-                                  color: _due != null ? scheme.secondary : scheme.outlineVariant,
-                                ),
-                              ),
-                              icon: const Icon(Icons.calendar_today, size: 18),
-                              label: Text(
-                                _due == null
-                                    ? 'Due date'
-                                    : DateFormat('EEE, MMM d').format(_due!),
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                            child: _DueCell(
+                              glyph: StvGlyph.cal,
+                              value: _due == null ? null : DateFormat('EEE, MMM d').format(_due!),
+                              placeholder: 'Due date',
+                              onTap: _pickDate,
+                              clearTooltip: 'Clear date',
+                              onClear: _due == null
+                                  ? null
+                                  : () => setState(() {
+                                        _due = null;
+                                        _dueHasTime = false;
+                                        _reminders.clear();
+                                      }),
                             ),
                           ),
-                          if (_due != null) ...[
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: () => setState(() {
-                                _due = null;
-                                _dueHasTime = false;
-                                _reminders.clear();
-                              }),
-                              icon: Icon(Icons.close, size: 18, color: scheme.outline),
-                              tooltip: 'Clear date',
-                            ),
-                          ],
                           const SizedBox(width: 8),
                           Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _due != null ? _pickTime : null,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor:
-                                    _dueHasTime ? scheme.secondary : scheme.onSurfaceVariant,
-                                side: BorderSide(
-                                  color: _dueHasTime ? scheme.secondary : scheme.outlineVariant,
-                                ),
-                              ),
-                              icon: const Icon(Icons.schedule, size: 18),
-                              label: Text(
-                                _dueHasTime
-                                    ? DateFormat('h:mm a').format(_due!)
-                                    : 'No time',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                          if (_dueHasTime) ...[
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: () {
-                                setState(() {
-                                  if (_due != null) {
-                                    _due = DateTime(_due!.year, _due!.month, _due!.day);
-                                  }
-                                  _dueHasTime = false;
-                                  _reminders.clear();
-                                });
-                              },
-                              icon: Icon(Icons.close, size: 18, color: scheme.outline),
-                              tooltip: 'Clear time',
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      // Reminder section
-                      Row(
-                        children: [
-                          Icon(Icons.notifications_outlined, size: 18, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Reminders',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurfaceVariant,
+                            child: _DueCell(
+                              glyph: StvGlyph.clock,
+                              value: _dueHasTime && _due != null ? DateFormat('h:mm a').format(_due!) : null,
+                              placeholder: 'No time',
+                              onTap: _due != null ? _pickTime : null,
+                              clearTooltip: 'Clear time',
+                              onClear: !_dueHasTime
+                                  ? null
+                                  : () => setState(() {
+                                        if (_due != null) _due = DateTime(_due!.year, _due!.month, _due!.day);
+                                        _dueHasTime = false;
+                                        _reminders.clear();
+                                      }),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 20),
+                      FieldLabel(
+                        'Reminders',
+                        trailing: _reminders.isEmpty
+                            ? null
+                            : GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => setState(() => _reminders.clear()),
+                                child: Text('CLEAR ALL', style: Stv.monoStyle(11, color: Stv.grey300, ls: 6)),
+                              ),
+                      ),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          for (final preset in const <MapEntry<String, int>>[
-                            MapEntry('15m', 15),
-                            MapEntry('30m', 30),
-                            MapEntry('1h', 60),
-                            MapEntry('2h', 120),
-                          ])
-                            FilterChip(
-                              label: Text(preset.key),
-                              selected: _reminders.contains(preset.value),
-                              onSelected: (_) => _toggleReminder(preset.value),
-                              selectedColor: scheme.primaryContainer,
-                              labelStyle: TextStyle(
-                                color: _reminders.contains(preset.value)
-                                    ? scheme.onPrimaryContainer
-                                    : scheme.onSurfaceVariant,
-                              ),
-                              side: BorderSide(
-                                color: _reminders.contains(preset.value)
-                                    ? scheme.primary
-                                    : scheme.outlineVariant,
-                              ),
+                          for (final p in _presets)
+                            StvChip(p.$1, on: _reminders.contains(p.$2), onTap: () => _toggleReminder(p.$2)),
+                          for (final m in customReminders)
+                            StvChip(
+                              _formatReminderLabel(m),
+                              on: true,
+                              onTap: () => _toggleReminder(m),
+                              trailing: const StvIcon(StvGlyph.x, size: 10, color: Stv.ink, strokeWidth: 2),
                             ),
-                          FilterChip(
-                            label: const Text('Custom'),
-                            selected: false,
-                            onSelected: (_) => _pickCustomReminder(),
-                            labelStyle: TextStyle(color: scheme.onSurfaceVariant),
-                            side: BorderSide(color: scheme.outlineVariant),
-                          ),
+                          StvChip('Custom', onTap: _pickCustomReminder),
                         ],
                       ),
-                      // Selected reminders with individual delete buttons
-                      if (_reminders.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final minutes in _reminders)
-                              Chip(
-                                label: Text(_formatReminderLabel(minutes)),
-                                backgroundColor: scheme.primaryContainer,
-                                labelStyle: TextStyle(
-                                  color: scheme.onPrimaryContainer,
-                                ),
-                                deleteIcon: Icon(Icons.close, size: 16, color: scheme.onPrimaryContainer),
-                                onDeleted: () => _toggleReminder(minutes),
-                              ),
-                            TextButton(
-                              onPressed: () => setState(() => _reminders.clear()),
-                              child: Text(
-                                'Clear all',
-                                style: TextStyle(color: scheme.onSurfaceVariant),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      InkWell(
-                        onTap: _openNotesEditor,
-                        borderRadius: BorderRadius.circular(12),
+                      const SizedBox(height: 20),
+                      const FieldLabel('Notes'),
+                      _NotesPreview(text: _notesCtrl.text, onTap: _openNotesEditor),
+                      const SizedBox(height: 10),
+                      Tap(
+                        onTap: _attachFile,
+                        semanticLabel: 'Attach file',
                         child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(border: Border.all(color: Stv.line, width: Stv.outline)),
+                          child: Row(
                             children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Notes',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: Icon(Icons.attach_file, size: 20, color: scheme.onSurfaceVariant),
-                                    tooltip: 'Attach file',
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    onPressed: _attachFile,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              _notesCtrl.text.isEmpty
-                                ? Text(
-                                    'No notes yet',
-                                    style: TextStyle(
-                                      color: scheme.onSurfaceVariant,
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  )
-                                : SizedBox(
-                                    height: 200,
-                                    child: SingleChildScrollView(
-                                      child: MarkdownBody(text: _notesCtrl.text),
-                                    ),
-                                  ),
+                              const StvIcon(StvGlyph.clip, size: 16, color: Stv.grey300),
+                              const SizedBox(width: 12),
+                              const Expanded(child: Caps('Attach file', size: 12, bold: false)),
+                              if (_pendingAttachments.isNotEmpty)
+                                Text('${_pendingAttachments.length} PENDING',
+                                    style: Stv.monoStyle(11, color: Stv.grey500, ls: 6)),
                             ],
                           ),
                         ),
                       ),
-                      if (widget.todo != null) ...[
-                        const SizedBox(height: 14),
-                        AttachmentsList(
-                          backend: widget.repo.backend,
-                          todoId: widget.todo!.id,
-                          repo: widget.repo,
-                        ),
-                      ],
-                      if (_pendingAttachments.isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          'Pending attachments',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurfaceVariant,
+                      for (final att in _pendingAttachments)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Row(
+                            children: [
+                              const StvIcon(StvGlyph.doc, size: 14, color: Stv.grey500),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(att['fileName'] as String,
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: Stv.sansStyle(14)),
+                              ),
+                              Text(formatFileSize((att['bytes'] as List<int>).length).toUpperCase(),
+                                  style: Stv.monoStyle(11, color: Stv.grey500)),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        ..._pendingAttachments.map((att) {
-                          final fileName = att['fileName'] as String;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Row(
-                              children: [
-                                Icon(Icons.attach_file, size: 18, color: scheme.secondary),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    fileName,
-                                    style: TextStyle(color: scheme.onSurface),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                Text(
-                                  '${(att['bytes'] as List<int>).length} B',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ],
+                      if (widget.todo != null)
+                        AttachmentsList(backend: widget.repo.backend, todoId: widget.todo!.id, repo: widget.repo),
                     ],
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.primary,
-                foregroundColor: scheme.onPrimary,
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(25),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(Stv.x, 8, Stv.x, 16),
+                child: StvButton(
+                  widget.todo == null ? 'Save task' : 'Save changes',
+                  key: const Key('save-task'),
+                  height: 56,
+                  expand: true,
+                  busy: _saving,
+                  onPressed: _save,
                 ),
               ),
-              child: _saving
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: scheme.onPrimary),
-                    )
-                  : const Text(
-                      'Save task',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                    ),
             ),
           ],
         ),
+      ),
     );
   }
 }
 
+/// None · Low · Medium · High · Today in one outlined row; the chosen one
+/// is inverted.
+class _PrioritySegments extends StatelessWidget {
+  const _PrioritySegments({required this.value, required this.onChanged});
+  final TodoPriority value;
+  final ValueChanged<TodoPriority> onChanged;
+
+  static const _flex = {
+    TodoPriority.none: 58,
+    TodoPriority.low: 58,
+    TodoPriority.medium: 84,
+    TodoPriority.high: 70,
+    TodoPriority.today: 94,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(border: Border.all(color: Stv.line, width: Stv.outline)),
+      child: Row(
+        children: [
+          for (final p in TodoPriority.values) ...[
+            if (p != TodoPriority.none) Container(width: 1.5, color: Stv.line),
+            Expanded(
+              flex: _flex[p]!,
+              child: Semantics(
+                button: true,
+                selected: p == value,
+                label: 'Priority ${p.name}',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(p),
+                  child: AnimatedContainer(
+                    duration: Motion.press,
+                    curve: Motion.easeOut,
+                    color: p == value ? Stv.paper : Colors.transparent,
+                    alignment: Alignment.center,
+                    child: Text(
+                      p.name.toUpperCase(),
+                      maxLines: 1,
+                      style: Stv.monoStyle(
+                        11,
+                        color: p == value ? Stv.ink : Stv.grey300,
+                        weight: p == value ? FontWeight.w700 : FontWeight.w400,
+                        ls: 6,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DueCell extends StatelessWidget {
+  const _DueCell({
+    required this.glyph,
+    required this.value,
+    required this.placeholder,
+    required this.onTap,
+    required this.onClear,
+    required this.clearTooltip,
+  });
+
+  final StvGlyph glyph;
+  final String? value;
+  final String placeholder;
+  final VoidCallback? onTap;
+  final VoidCallback? onClear;
+  final String clearTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Tap(
+      onTap: onTap,
+      semanticLabel: value ?? placeholder,
+      child: Container(
+        height: 48,
+        color: Stv.raised,
+        padding: const EdgeInsets.only(left: 14),
+        child: Row(
+          children: [
+            StvIcon(glyph, size: 16, color: enabled ? Stv.grey300 : Stv.grey500),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                value ?? placeholder,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Stv.monoStyle(14, color: value != null ? Stv.paper : Stv.grey500),
+              ),
+            ),
+            if (onClear != null)
+              StvIconButton(StvGlyph.x, tooltip: clearTooltip, size: 12, color: Stv.grey500, box: 44, onPressed: onClear)
+            else
+              const SizedBox(width: 14),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// First lines of the notes in Hack; ( → ) opens the notes editor.
+class _NotesPreview extends StatelessWidget {
+  const _NotesPreview({required this.text, required this.onTap});
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = text.split('\n').where((l) => l.trim().isNotEmpty).take(3).toList();
+    return Tap(
+      onTap: onTap,
+      semanticLabel: 'Edit notes',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 76),
+        color: Stv.raised,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: lines.isEmpty
+                  ? Text('No notes yet', style: Stv.monoStyle(13, color: Stv.grey500))
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < lines.length; i++)
+                          Text(
+                            lines[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Stv.monoStyle(13, color: i == 0 ? Stv.paper : Stv.grey300, height: 20 / 13),
+                          ),
+                      ],
+                    ),
+            ),
+            const SizedBox(width: 12),
+            const LinkMarker(),
+          ],
+        ),
+      ),
+    );
+  }
+}

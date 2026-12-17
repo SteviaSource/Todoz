@@ -1,31 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../models/shopping_catalogue.dart';
 import '../services/app_feedback.dart';
+import 'stv.dart';
 
-/// Visual state of a [ShoppingTile] (design B1, "ItemTile · states").
+/// Visual state of a [ShoppingTile] (design "Tile" states).
 enum ShoppingTileState {
-  /// On the list: `primaryContainer` / `onPrimaryContainer`.
+  /// On the list: ink cell, paper name.
   open,
 
-  /// In "Recently bought": `surfaceContainerLow` + 1 px `outlineVariant`,
-  /// emoji at 50 %.
+  /// In "Recently bought": ink cell, grey name, emoji at 35 %.
   bought,
 
-  /// Catalogue tile, not on the list: `surfaceContainerHigh` / `onSurface`.
+  /// Catalogue tile, not on the list: raised cell.
   catalogueOff,
 
-  /// Catalogue tile, on the list: open colours + `primary` check badge.
+  /// Catalogue tile, on the list: inverted (paper) + ink check square.
   catalogueOn,
 }
 
-/// A square grid tile: emoji, name, optional spec and note glyph.
+/// A grid cell: emoji, name, optional spec and note glyph.
 ///
-/// Tapping an [ShoppingTileState.open] tile shows the pressed state
-/// (`primary` + check) for 180 ms before [onTap] fires, so the "bought"
-/// moment is visible before the tile moves away. A
-/// [ShoppingTileState.bought] tile flashes `primary` + plus the same way
-/// before it goes back onto the list.
+/// Tapping an [ShoppingTileState.open] tile inverts it (paper + check)
+/// for 180 ms before [onTap] fires, so the "bought" moment is visible
+/// before the tile moves away. A [ShoppingTileState.bought] tile flashes
+/// paper + plus the same way before it goes back onto the list.
 class ShoppingTile extends StatefulWidget {
   const ShoppingTile({
     super.key,
@@ -48,16 +48,42 @@ class ShoppingTile extends StatefulWidget {
 
   static const pressedDuration = Duration(milliseconds: 180);
 
-  /// Grid used everywhere tiles appear (3 columns at 360–412 dp).
-  static const gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: 136,
-    mainAxisSpacing: 8,
-    crossAxisSpacing: 8,
-    childAspectRatio: 1,
-  );
+  /// Grid used everywhere tiles appear: cells on 2 px lines, 3 columns at
+  /// 360–412 dp. A short last row ends where its last tile ends.
+  static const gridDelegate = ShoppingGridDelegate();
 
   @override
   State<ShoppingTile> createState() => _ShoppingTileState();
+}
+
+/// Lays tiles out so neighbouring 2 px borders overlap into a single
+/// 2 px line (stride = tile extent − 2).
+class ShoppingGridDelegate extends SliverGridDelegate {
+  const ShoppingGridDelegate({this.minTileWidth = 116, this.tileHeight = 100});
+
+  final double minTileWidth;
+  final double tileHeight;
+
+  static const _line = 2.0;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final width = constraints.crossAxisExtent;
+    final columns = ((width - _line) / (minTileWidth - _line)).floor().clamp(3, 12);
+    final tileWidth = (width + (columns - 1) * _line) / columns;
+    return SliverGridRegularTileLayout(
+      crossAxisCount: columns,
+      mainAxisStride: tileHeight - _line,
+      crossAxisStride: tileWidth - _line,
+      childMainAxisExtent: tileHeight,
+      childCrossAxisExtent: tileWidth,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(covariant ShoppingGridDelegate oldDelegate) =>
+      oldDelegate.minTileWidth != minTileWidth || oldDelegate.tileHeight != tileHeight;
 }
 
 class _ShoppingTileState extends State<ShoppingTile> {
@@ -102,99 +128,70 @@ class _ShoppingTileState extends State<ShoppingTile> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-
-    final (Color bg, Color fg, BorderSide border) = switch (widget.state) {
-      ShoppingTileState.open ||
-      ShoppingTileState.catalogueOn =>
-        (scheme.primaryContainer, scheme.onPrimaryContainer, BorderSide.none),
-      ShoppingTileState.bought => (
-          scheme.surfaceContainerLow,
-          scheme.onSurface,
-          BorderSide(color: scheme.outlineVariant),
-        ),
-      ShoppingTileState.catalogueOff =>
-        (scheme.surfaceContainerHigh, scheme.onSurface, BorderSide.none),
-    };
+    final state = widget.state;
+    final inverted = _pressed || state == ShoppingTileState.catalogueOn;
+    final dim = state == ShoppingTileState.bought && !_pressed;
+    final Color fill = inverted
+        ? Stv.paper
+        : state == ShoppingTileState.catalogueOff
+            ? Stv.raised
+            : Stv.ink;
+    final Color fg = inverted ? Stv.ink : (dim ? Stv.grey500 : Stv.paper);
+    final Color meta = inverted ? Stv.grey700 : Stv.grey500;
+    // Pressed shows what the tap does: check = bought, plus = back on the list.
+    final StvGlyph? badge = _pressed
+        ? (state == ShoppingTileState.bought ? StvGlyph.plus : StvGlyph.check)
+        : state == ShoppingTileState.catalogueOn
+            ? StvGlyph.check
+            : null;
 
     return Semantics(
       button: true,
+      selected: state == ShoppingTileState.catalogueOn,
       label: widget.spec.isEmpty ? widget.name : '${widget.name}, ${widget.spec}',
-      child: Material(
-        color: _pressed ? scheme.primary : bg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: _pressed ? BorderSide.none : border,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onTap == null ? null : _handleTap,
-          onLongPress: widget.onLongPress == null ? null : _handleLongPress,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final size = constraints.biggest.shortestSide;
-              final content = _TileContent(
-                name: widget.name,
-                emoji: widget.emoji,
-                spec: widget.spec,
-                fg: fg,
-                emojiSize: size * 0.29,
-                emojiOpacity: widget.state == ShoppingTileState.bought ? 0.5 : 1,
-                nameStyle: text.titleSmall!.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: fg,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap == null ? null : _handleTap,
+        onLongPress: widget.onLongPress == null ? null : _handleLongPress,
+        child: AnimatedContainer(
+          duration: Motion.reduced(context) ? Duration.zero : Motion.press,
+          curve: Motion.easeOut,
+          decoration: BoxDecoration(
+            color: fill,
+            border: Border.all(color: Stv.line, width: 2),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _TileContent(
+                  name: widget.name,
+                  emoji: widget.emoji,
+                  spec: widget.spec,
+                  emojiOpacity: dim ? 0.35 : 1,
+                  nameStyle: Stv.sansStyle(14, color: fg, height: 1.25),
+                  specStyle: Stv.monoStyle(11, color: meta),
                 ),
-                specStyle: text.bodySmall!.copyWith(color: fg.withValues(alpha: 0.72)),
-              );
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 120),
-                      opacity: _pressed ? 0.15 : 1,
-                      child: content,
-                    ),
+              ),
+              if (widget.hasNote && badge == null)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: StvIcon(StvGlyph.doc, size: 12, color: meta, strokeWidth: 1.4),
+                ),
+              if (badge != null)
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    color: Stv.ink,
+                    alignment: Alignment.center,
+                    child: StvIcon(badge, size: 12, color: Stv.paper, strokeWidth: 2),
                   ),
-                  if (widget.hasNote && !_pressed)
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: Icon(Icons.description_outlined, size: 16, color: fg),
-                    ),
-                  if (widget.state == ShoppingTileState.catalogueOn)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(Icons.check, size: 15, color: scheme.onPrimary),
-                      ),
-                    ),
-                  if (_pressed)
-                    Center(
-                      child: Container(
-                        width: size * 0.4,
-                        height: size * 0.4,
-                        decoration: BoxDecoration(
-                          color: scheme.onPrimary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          widget.state == ShoppingTileState.bought ? Icons.add : Icons.check,
-                          size: size * 0.24,
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
+                ),
+            ],
           ),
         ),
       ),
@@ -207,8 +204,6 @@ class _TileContent extends StatelessWidget {
     required this.name,
     required this.emoji,
     required this.spec,
-    required this.fg,
-    required this.emojiSize,
     required this.emojiOpacity,
     required this.nameStyle,
     required this.specStyle,
@@ -217,8 +212,6 @@ class _TileContent extends StatelessWidget {
   final String name;
   final String emoji;
   final String spec;
-  final Color fg;
-  final double emojiSize;
   final double emojiOpacity;
   final TextStyle nameStyle;
   final TextStyle specStyle;
@@ -226,7 +219,7 @@ class _TileContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -234,10 +227,10 @@ class _TileContent extends StatelessWidget {
             opacity: emojiOpacity,
             child: Text(
               emoji,
-              style: TextStyle(fontSize: emojiSize, height: 1.15),
+              style: const TextStyle(fontSize: 26, height: 1.15),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           LayoutBuilder(
             builder: (context, c) => Text(
               name,
@@ -278,7 +271,7 @@ TextStyle fitFontSize(String text, TextStyle style, double maxWidth, {double min
   return style.copyWith(fontSize: size);
 }
 
-/// `emoji` + `Category` + count — the header above each grid.
+/// `emoji` + `CATEGORY` + count — the header above each grid.
 class ShoppingCategoryHeader extends StatelessWidget {
   const ShoppingCategoryHeader({
     super.key,
@@ -293,31 +286,19 @@ class ShoppingCategoryHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
     return SizedBox(
-      height: 30,
+      height: 28,
       child: Row(
         children: [
           Expanded(
             child: Row(
               children: [
                 Text(ShoppingCatalogue.categoryEmoji(category), style: const TextStyle(fontSize: 14)),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    ShoppingCatalogue.categoryLabel(category),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.titleSmall!.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
+                const SizedBox(width: 10),
+                Flexible(child: Caps(ShoppingCatalogue.categoryLabel(category), size: 12)),
                 if (count != null) ...[
-                  const SizedBox(width: 10),
-                  Text('$count', style: text.titleSmall!.copyWith(color: scheme.outline)),
+                  const SizedBox(width: 8),
+                  Text('$count', style: Stv.monoStyle(12, color: Stv.grey500)),
                 ],
               ],
             ),
@@ -329,20 +310,18 @@ class ShoppingCategoryHeader extends StatelessWidget {
   }
 }
 
-/// Rounded emoji square used in rows and sheets.
+/// Square emoji cell used in rows and sheets.
 class EmojiSquare extends StatelessWidget {
   const EmojiSquare({
     super.key,
     required this.emoji,
     this.size = 40,
     this.color,
-    this.radius = 12,
   });
 
   final String emoji;
   final double size;
   final Color? color;
-  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -350,11 +329,8 @@ class EmojiSquare extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color ?? Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-      child: Text(emoji, style: TextStyle(fontSize: size * 0.5)),
+      color: color ?? Stv.raised,
+      child: Text(emoji, style: TextStyle(fontSize: size * 0.48)),
     );
   }
 }

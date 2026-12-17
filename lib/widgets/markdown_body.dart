@@ -3,197 +3,181 @@ import 'package:flutter/services.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/atom-one-dark.dart';
 
+import 'stv.dart';
 
-/// Renders a markdown string with syntax-highlighted code blocks.
-///
-/// Detects fenced code blocks (```lang ... ```) and renders them with
-/// syntax highlighting using the atom-one-dark theme, similar to Obsidian.
-/// Code blocks support copying and fullscreen expansion.
+/// Lightweight Markdown renderer for task notes (SteviaSource look):
+/// Fira 15/22 paragraphs, Hack headings, square bullets, numbered lists,
+/// inline `**bold**`, `*italic*`, `` `code` ``, and fenced code blocks
+/// (raised cell, Hack, atom-one-dark syntax colours as in Obsidian).
 class MarkdownBody extends StatelessWidget {
   const MarkdownBody({super.key, required this.text});
 
   final String text;
 
+  static final _bullet = RegExp(r'^(\s*)[-*+]\s+(.*)$');
+  static final _numbered = RegExp(r'^(\s*)(\d+)[.)]\s+(.*)$');
+  static final _heading = RegExp(r'^(#{1,6})\s+(.*)');
+  static final _fence = RegExp(r'^```(\w*)');
+
   @override
   Widget build(BuildContext context) {
     final lines = text.split('\n');
     final children = <Widget>[];
+    final para = <String>[];
     var i = 0;
 
-    // Collect plain text lines, then flush them as a single RichText widget
-    final plainBuffer = <String>[];
-
-    void flushPlain() {
-      if (plainBuffer.isEmpty) return;
-      children.add(_PlainTextBlock(text: plainBuffer.join('\n')));
-      plainBuffer.clear();
+    void flush() {
+      if (para.isEmpty) return;
+      final t = para.join('\n').trimRight();
+      para.clear();
+      if (t.trim().isEmpty) {
+        children.add(const SizedBox(height: 8));
+        return;
+      }
+      children.add(Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: InlineMarkdown(text: t, style: Stv.sansStyle(15, height: 22 / 15)),
+      ));
     }
 
     while (i < lines.length) {
-      final codeMatch = RegExp(r'^```(\w*)').firstMatch(lines[i]);
-      if (codeMatch != null) {
-        final language = codeMatch.group(1) ?? '';
-        final codeLines = <String>[];
-        i++; // skip opening ```
+      final line = lines[i];
+      final fence = _fence.firstMatch(line);
+      if (fence != null) {
+        flush();
+        final language = fence.group(1) ?? '';
+        final code = <String>[];
+        i++;
         while (i < lines.length && lines[i].trim() != '```') {
-          codeLines.add(lines[i]);
+          code.add(lines[i]);
           i++;
         }
-        i++; // skip closing ```
-        final code = codeLines.join('\n');
-
-        flushPlain();
-        children.add(const SizedBox(height: 4));
-        children.add(CodeBlockWidget(code: code, language: language));
-        children.add(const SizedBox(height: 4));
-      } else {
-        final headingMatch = RegExp(r'^(#{1,6})\s+(.*)').firstMatch(lines[i]);
-        if (headingMatch != null) {
-          flushPlain();
-          final level = headingMatch.group(1)!.length;
-          final content = headingMatch.group(2)!;
-          children.add(SizedBox(height: level <= 2 ? 12 : 8));
-          children.add(HeadingBlock(level: level, text: content));
-          children.add(SizedBox(height: level <= 2 ? 8 : 4));
-        } else {
-          plainBuffer.add(lines[i]);
-        }
         i++;
+        children.add(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: CodeBlockWidget(code: code.join('\n'), language: language),
+        ));
+        continue;
       }
+      final h = _heading.firstMatch(line);
+      final b = _bullet.firstMatch(line);
+      final n = _numbered.firstMatch(line);
+      if (h != null) {
+        flush();
+        children.add(Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          child: HeadingBlock(level: h.group(1)!.length, text: h.group(2)!),
+        ));
+      } else if (b != null) {
+        flush();
+        children.add(_ListLine(indent: b.group(1)!.length, marker: null, text: b.group(2)!));
+      } else if (n != null) {
+        flush();
+        children.add(_ListLine(indent: n.group(1)!.length, marker: '${n.group(2)}.', text: n.group(3)!));
+      } else if (line.trim().isEmpty) {
+        flush();
+      } else {
+        para.add(line);
+      }
+      i++;
     }
+    flush();
+    if (children.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+  }
+}
 
-    flushPlain();
+class _ListLine extends StatelessWidget {
+  const _ListLine({required this.indent, required this.marker, required this.text});
+  final int indent;
+  final String? marker;
+  final String text;
 
-    if (children.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(left: 2.0 + indent * 8, bottom: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: marker == null ? 16 : 24,
+            child: marker == null
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Container(width: 6, height: 6, color: Stv.grey300),
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(marker!, style: Stv.monoStyle(13, color: Stv.grey300)),
+                  ),
+          ),
+          Expanded(child: InlineMarkdown(text: text, style: Stv.sansStyle(15, color: Stv.grey300, height: 22 / 15))),
+        ],
+      ),
     );
   }
 }
 
-/// A heading block with size and weight based on the heading level.
 class HeadingBlock extends StatelessWidget {
   const HeadingBlock({super.key, required this.level, required this.text});
 
   final int level;
   final String text;
 
-  TextStyle _styleForLevel(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final base = TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold);
-
-    switch (level) {
-      case 1:
-        return base.copyWith(fontSize: 28, height: 1.3);
-      case 2:
-        return base.copyWith(fontSize: 24, height: 1.3);
-      case 3:
-        return base.copyWith(fontSize: 20, height: 1.3);
-      case 4:
-        return base.copyWith(fontSize: 18, height: 1.3);
-      case 5:
-        return base.copyWith(fontSize: 16, height: 1.3);
-      case 6:
-        return base.copyWith(fontSize: 14, height: 1.3, color: scheme.onSurfaceVariant);
-      default:
-        return base;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Text(text, style: _styleForLevel(context));
+    final size = switch (level) { 1 => 22.0, 2 => 19.0, 3 => 17.0, _ => 15.0 };
+    if (level >= 4) return Caps(text, size: 12, color: Stv.grey300, maxLines: null);
+    return Text(text, style: Stv.sansStyle(size, weight: FontWeight.w600));
   }
 }
 
-/// A plain text block with inline formatting (bold, italic, inline code).
-class _PlainTextBlock extends StatelessWidget {
-  const _PlainTextBlock({required this.text});
+/// Inline `**bold**`, `*italic*` and `` `code` `` on top of [style].
+class InlineMarkdown extends StatelessWidget {
+  const InlineMarkdown({super.key, required this.text, required this.style, this.maxLines});
 
   final String text;
+  final TextStyle style;
+  final int? maxLines;
+
+  static final _inline = RegExp(r'(\*\*|\*|`)(.+?)\1');
+
+  static List<InlineSpan> spans(String text, TextStyle style) {
+    final out = <InlineSpan>[];
+    var last = 0;
+    for (final m in _inline.allMatches(text)) {
+      if (m.start > last) out.add(TextSpan(text: text.substring(last, m.start)));
+      final content = m.group(2)!;
+      switch (m.group(1)) {
+        case '**':
+          out.add(TextSpan(text: content, style: const TextStyle(fontWeight: FontWeight.w600)));
+        case '*':
+          out.add(TextSpan(text: content, style: const TextStyle(fontStyle: FontStyle.italic)));
+        default:
+          out.add(TextSpan(
+            text: content,
+            style: Stv.monoStyle((style.fontSize ?? 15) - 2, color: Stv.paper).copyWith(backgroundColor: Stv.raised),
+          ));
+      }
+      last = m.end;
+    }
+    if (last < text.length) out.add(TextSpan(text: text.substring(last)));
+    return out;
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final spans = <InlineSpan>[];
-    // Match bold (**), italic (*), and inline code (`) — order matters: ** before *
-    final regex = RegExp(r'(\*\*|\*|`)(.*?)\1');
-    int lastEnd = 0;
-
-    for (final match in regex.allMatches(text)) {
-      if (match.start > lastEnd) {
-        spans.add(
-          TextSpan(
-            text: text.substring(lastEnd, match.start),
-            style: TextStyle(fontSize: 14, color: scheme.onSurface),
-          ),
-        );
-      }
-
-      final delimiter = match.group(1)!;
-      final content = match.group(2)!;
-
-      if (delimiter == '**') {
-        spans.add(
-          TextSpan(
-            text: content,
-            style: TextStyle(
-              fontSize: 14,
-              color: scheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        );
-      } else if (delimiter == '*') {
-        spans.add(
-          TextSpan(
-            text: content,
-            style: TextStyle(
-              fontSize: 14,
-              color: scheme.onSurface,
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        );
-      } else if (delimiter == '`') {
-        spans.add(
-          TextSpan(
-            text: content,
-            style: TextStyle(
-              fontSize: 13,
-              color: scheme.secondary,
-              fontFamily: 'monospace',
-              backgroundColor: scheme.surfaceContainerHighest,
-            ),
-          ),
-        );
-      }
-
-      lastEnd = match.end;
-    }
-
-    if (lastEnd < text.length) {
-      spans.add(
-        TextSpan(
-          text: text.substring(lastEnd),
-          style: TextStyle(fontSize: 14, color: scheme.onSurface),
-        ),
+  Widget build(BuildContext context) => Text.rich(
+        TextSpan(style: style, children: spans(text, style)),
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
       );
-    }
-
-    return RichText(
-      text: TextSpan(children: spans),
-    );
-  }
 }
 
-/// A single-line markdown preview that renders inline formatting (bold, italic,
-/// inline code) and strips heading/code block syntax for compact displays like
-/// task card body previews.
+/// First non-empty line of the notes, one line, grey (used in previews).
 class MarkdownBodyPreview extends StatelessWidget {
   const MarkdownBodyPreview({super.key, required this.text});
 
@@ -201,303 +185,81 @@ class MarkdownBodyPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Take the first non-empty line and strip heading/code block markers
-    String line = '';
-    for (final l in text.split('\n')) {
-      final trimmed = l.trim();
-      if (trimmed.isNotEmpty) {
-        line = trimmed;
-        break;
-      }
-    }
-    // Strip heading markers (e.g. "### Hello" → "Hello")
-    line = line.replaceFirst(RegExp(r'^#{1,6}\s+'), '');
-    // Strip code block fences
-    line = line.replaceFirst(RegExp(r'^```\w*\s*'), '');
-    // Strip trailing fences
-    line = line.replaceAll(RegExp(r'\s*```\s*$'), '');
-
-    final spans = <InlineSpan>[];
-    final regex = RegExp(r'(\*\*|\*|`)(.*?)\1');
-    int lastEnd = 0;
-
-    for (final match in regex.allMatches(line)) {
-      if (match.start > lastEnd) {
-        spans.add(
-          TextSpan(
-            text: line.substring(lastEnd, match.start),
-            style: const TextStyle(fontSize: 12.5),
-          ),
-        );
-      }
-
-      final delimiter = match.group(1)!;
-      final content = match.group(2)!;
-
-      if (delimiter == '**') {
-        spans.add(
-          TextSpan(
-            text: content,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        );
-      } else if (delimiter == '*') {
-        spans.add(
-          TextSpan(
-            text: content,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        );
-      } else if (delimiter == '`') {
-        spans.add(
-          TextSpan(
-            text: content,
-            style: TextStyle(
-              fontSize: 12,
-              fontFamily: 'monospace',
-            ),
-          ),
-        );
-      }
-
-      lastEnd = match.end;
-    }
-
-    if (lastEnd < line.length) {
-      spans.add(
-        TextSpan(
-          text: line.substring(lastEnd),
-          style: const TextStyle(fontSize: 12.5),
-        ),
-      );
-    }
-
-    return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        style: TextStyle(color: scheme.onSurfaceVariant),
-        children: spans,
-      ),
-    );
+    var line = text.split('\n').map((l) => l.trim()).firstWhere((l) => l.isNotEmpty, orElse: () => '');
+    line = line
+        .replaceFirst(RegExp(r'^#{1,6}\s+'), '')
+        .replaceFirst(RegExp(r'^```\w*\s*'), '')
+        .replaceAll(RegExp(r'\s*```\s*$'), '');
+    return InlineMarkdown(text: line, maxLines: 1, style: Stv.sansStyle(13, color: Stv.grey300));
   }
 }
 
-/// A syntax-highlighted code block with copy and expand actions.
+/// atom-one-dark token colours on the raised cell (no own background).
+final Map<String, TextStyle> _codeTheme = {
+  ...atomOneDarkTheme,
+  'root': const TextStyle(backgroundColor: Colors.transparent, color: Stv.paper),
+};
+
+/// Fenced code block: raised cell, Hack language label, copy and
+/// fullscreen buttons, highlighted Hack 13 code.
 class CodeBlockWidget extends StatelessWidget {
   const CodeBlockWidget({super.key, required this.code, required this.language});
 
   final String code;
   final String language;
 
-  void _copy(BuildContext context) {
+  static void copy(BuildContext context, String code) {
     Clipboard.setData(ClipboardData(text: code));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Code copied'),
-        duration: Duration(seconds: 1),
-      ),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(stvSnackBar('Code copied', duration: const Duration(seconds: 1)));
   }
 
   void _expand(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      useRootNavigator: true,
-      builder: (ctx) => _CodeBlockFullscreenWrapper(
-        child: _CodeBlockFullscreenDialog(code: code, language: language),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xff282c34),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header bar with language and actions
-          Row(
-            children: [
-              if (language.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(left: 12, top: 6, bottom: 6),
-                  child: Text(
-                    language,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: scheme.outline,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              const Spacer(),
-              IconButton(
-                icon: Icon(Icons.copy, size: 18, color: scheme.outline),
-                tooltip: 'Copy code',
-                onPressed: () => _copy(context),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-              ),
-              IconButton(
-                icon: Icon(Icons.open_in_full, size: 18, color: scheme.outline),
-                tooltip: 'Fullscreen',
-                onPressed: () => _expand(context),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-              ),
-            ],
-          ),
-          // Highlighted code
-          HighlightView(
-            code,
-            language: language,
-            theme: atomOneDarkTheme,
-            padding: const EdgeInsets.all(12),
-            textStyle: const TextStyle(
-              fontSize: 12,
-              fontFamily: 'monospace',
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Rounds the top corners and adds swipe-down-to-close.
-class _CodeBlockFullscreenWrapper extends StatefulWidget {
-  const _CodeBlockFullscreenWrapper({required this.child});
-  final Widget child;
-
-  @override
-  State<_CodeBlockFullscreenWrapper> createState() => _CodeBlockFullscreenWrapperState();
-}
-
-class _CodeBlockFullscreenWrapperState extends State<_CodeBlockFullscreenWrapper> {
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        top: true,
-        child: GestureDetector(
-          onVerticalDragEnd: (details) {
-            if (details.primaryVelocity != null && details.primaryVelocity! > 300) {
-              Navigator.of(context).pop();
-            }
-          },
-          child: Container(
-            alignment: Alignment.bottomCenter,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                ),
-                child: widget.child,
-              ),
-            ),
-          ),
+    showStvSheet<void>(
+      context,
+      fullHeight: true,
+      builder: (_) => StvSheetFrame(
+        title: language.isEmpty ? 'Code' : language,
+        expand: true,
+        trailing: StvIconButton(StvGlyph.copy, tooltip: 'Copy code', size: 16, color: Stv.grey300,
+            onPressed: () => copy(context, code)),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(Stv.x),
+          child: SelectableText(code, style: Stv.monoStyle(13, color: Stv.paper, height: 1.6)),
         ),
       ),
     );
   }
-}
-
-/// Fullscreen dialog for viewing and copying code blocks.
-class _CodeBlockFullscreenDialog extends StatelessWidget {
-  const _CodeBlockFullscreenDialog({required this.code, required this.language});
-
-  final String code;
-  final String language;
-
-  void _copy(BuildContext context) {
-    Clipboard.setData(ClipboardData(text: code));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Code copied'),
-        duration: Duration(seconds: 1),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final viewInsets = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + viewInsets),
+    return Container(
+      color: Stv.raised,
       child: Column(
-        mainAxisSize: MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.center,
-            child: Container(
-              width: 40,
-              height: 5,
-              decoration: BoxDecoration(
-                color: scheme.outlineVariant,
-                borderRadius: BorderRadius.circular(3),
-              ),
+          SizedBox(
+            height: 40,
+            child: Row(
+              children: [
+                const SizedBox(width: 14),
+                Expanded(child: Text(Stv.caps(language), style: Stv.monoStyle(10, color: Stv.grey500, ls: 6))),
+                StvIconButton(StvGlyph.copy, tooltip: 'Copy code', size: 14, color: Stv.grey500, box: 40,
+                    onPressed: () => copy(context, code)),
+                StvIconButton(StvGlyph.full, tooltip: 'Fullscreen', size: 14, color: Stv.grey500, box: 40,
+                    onPressed: () => _expand(context)),
+                const SizedBox(width: 4),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton.icon(
-                onPressed: () => _copy(context),
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Copy'),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.secondary,
-                ),
-              ),
-            ],
-          ),
-          if (language.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              language,
-              style: TextStyle(
-                fontSize: 14,
-                color: scheme.outline,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          Divider(height: 1, color: scheme.outlineVariant),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(12),
-              child: SelectableText(
-                code,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontFamily: 'monospace',
-                  height: 1.5,
-                  color: scheme.onSurface,
-                ),
-              ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: HighlightView(
+              code,
+              language: language.isEmpty ? 'plaintext' : language,
+              theme: _codeTheme,
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              textStyle: Stv.monoStyle(13, color: Stv.paper, height: 1.5),
             ),
           ),
         ],

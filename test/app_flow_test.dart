@@ -14,7 +14,7 @@ void main() {
 
     expect(find.byType(VaultSelectionScreen), findsOneWidget);
     expect(find.text('TODOZ'), findsWidgets);
-    expect(find.text('Choose vault folder'), findsOneWidget);
+    expect(find.text('CHOOSE VAULT FOLDER'), findsOneWidget);
   });
 
 testWidgets('boots straight to the todo list for an existing vault',
@@ -38,7 +38,7 @@ testWidgets('boots straight to the todo list for an existing vault',
     await tester.pump();
 
     expect(find.text('Seeded task'), findsOneWidget);
-    expect(find.text('New task'), findsWidgets);
+    expect(find.text('NEW TASK'), findsWidgets);
     vault.deleteSync(recursive: true);
   });
 }

@@ -45,7 +45,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Personal'), findsOneWidget);
+      expect(find.text('PERSONAL'), findsOneWidget);
     });
   });
 
@@ -69,7 +69,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('TODAY'), findsOneWidget);
     });
 
     testWidgets('timed todo appends the time of day', (tester) async {
@@ -91,7 +91,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Today · 9:30 AM'), findsOneWidget);
+      expect(find.text('TODAY · 9:30 AM'), findsOneWidget);
     });
 
     test('dueLabel formats today / tomorrow / yesterday / future', () {

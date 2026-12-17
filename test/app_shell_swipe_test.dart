@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todoz/widgets/stv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todoz/models/shopping_list.dart';
 import 'package:todoz/screens/app_shell.dart';
@@ -8,7 +9,8 @@ import 'package:todoz/theme/app_theme.dart';
 
 import 'support/fake_vault_backend.dart';
 
-String todo(String id, String title, String space) => '---\nid: $id\ntitle: $title\n'
+String todo(String id, String title, String space) =>
+    '---\nid: $id\ntitle: $title\n'
     'category: ""\ndue: ""\ncompleted: false\nspace: $space\n'
     'created: 2026-10-31T10:00:00.000\nupdated: 2026-10-31T10:00:00.000\n---\n';
 
@@ -21,10 +23,12 @@ void main() {
     backend = FakeVaultBackend()
       ..externalWrite('Todoz/todos', 'private-a.md', todo('a', 'Private task', 'Private'))
       ..externalWrite('Todoz/todos', 'work-b.md', todo('b', 'Work task', 'Work'))
-      ..externalWrite(ShoppingList.folder, 'a-zuhause.md',
-          '---\ntitle: Zuhause\nicon: 🏠\n---\n## Milch & Käse\n- [ ] Milch\n')
-      ..externalWrite(ShoppingList.folder, 'b-party.md',
-          '---\ntitle: Party\nicon: 🎉\n---\n## Getränke\n- [ ] Cola\n');
+      ..externalWrite(
+        ShoppingList.folder,
+        'a-zuhause.md',
+        '---\ntitle: Zuhause\nicon: 🏠\n---\n## Milch & Käse\n- [ ] Milch\n',
+      )
+      ..externalWrite(ShoppingList.folder, 'b-party.md', '---\ntitle: Party\nicon: 🎉\n---\n## Getränke\n- [ ] Cola\n');
   });
 
   Future<void> pumpShell(WidgetTester tester) async {
@@ -32,10 +36,12 @@ void main() {
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
     repo = VaultRepository.forBackend(backend);
-    await tester.pumpWidget(MaterialApp(
-      theme: appTheme(),
-      home: AppShell(repo: repo, vaultPath: '/vault', onSwitchVault: () {}),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: AppShell(repo: repo, vaultPath: '/vault', onSwitchVault: () {}),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -46,14 +52,11 @@ void main() {
     repo.dispose();
   }
 
-  int stackIndex(WidgetTester tester) =>
-      tester.widget<IndexedStack>(find.byType(IndexedStack)).index!;
+  int stackIndex(WidgetTester tester) => tester.widget<IndexedStack>(find.byKey(const Key('app-shell-stack'))).index!;
 
-  int navIndex(WidgetTester tester) =>
-      tester.widget<NavigationBar>(find.byType(NavigationBar).hitTestable()).selectedIndex;
+  int navIndex(WidgetTester tester) => tester.widget<StvTabBar>(find.byType(StvTabBar).hitTestable()).index;
 
-  int tabIndex(WidgetTester tester) =>
-      tester.widget<TabBar>(find.byType(TabBar)).controller!.index;
+  int tabIndex(WidgetTester tester) => tester.widget<TabBar>(find.byType(TabBar)).controller!.index;
 
   /// A fling on the empty area below the cards (page swipe, not a card).
   Future<void> flingPage(WidgetTester tester, Key area, double dx) async {
@@ -66,9 +69,9 @@ void main() {
 
   /// Title of the shown shopping list (lists are sorted by the repo).
   String listTitle(WidgetTester tester) => tester
-      .widgetList<Text>(find.descendant(
-          of: find.byKey(const Key('shopping-list-title')).hitTestable(),
-          matching: find.byType(Text)))
+      .widgetList<Text>(
+        find.descendant(of: find.byKey(const Key('shopping-list-title')).hitTestable(), matching: find.byType(Text)),
+      )
       .map((t) => t.data)
       .join(' ');
 
@@ -89,7 +92,7 @@ void main() {
     expect(stackIndex(tester), 1);
     expect(navIndex(tester), 1);
     final first = listTitle(tester);
-    expect(first, anyOf(contains('Zuhause'), contains('Party')));
+    expect(first, anyOf(contains('ZUHAUSE'), contains('PARTY')));
 
     // Shopping: next list, then back.
     await flingPage(tester, const Key('shopping-swipe-area'), -300);
@@ -119,8 +122,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(stackIndex(tester), 0);
-    expect(find.text('Delete task?'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    expect(find.text('DELETE TASK?'), findsOneWidget);
+    await tester.tap(find.text('CANCEL'));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

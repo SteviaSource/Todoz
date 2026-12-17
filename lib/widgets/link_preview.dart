@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'stv.dart';
+
 
 /// Extracts HTTP/HTTPS URLs from markdown text.
 ///
@@ -42,6 +44,8 @@ String faviconUrl(String url) {
 }
 
 /// A clickable link preview card showing the site's favicon and domain.
+/// Link card (design frame 08): raised row, favicon in a selected-grey
+/// cell, domain in Fira, the URL in Hack, the open glyph on the right.
 class LinkPreviewCard extends StatelessWidget {
   const LinkPreviewCard({super.key, required this.url});
 
@@ -56,92 +60,51 @@ class LinkPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final domain = domainFromUrl(url);
     final favicon = faviconUrl(url);
+    const globe = StvIcon(StvGlyph.globe, size: 18, color: Stv.grey300);
+    final shortUrl = url.replaceFirst(RegExp(r'^https?://(www\.)?'), '');
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _open,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Row(
-            children: [
-              // Favicon
-              Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: scheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: favicon.isNotEmpty
-                    ? Image.network(
-                        favicon,
-                        width: 20,
-                        height: 20,
-                        errorBuilder: (context, error, stackTrace) => Icon(
-                          Icons.language,
-                          size: 14,
-                          color: scheme.outline,
-                        ),
-                      )
-                    : Icon(
-                        Icons.language,
-                        size: 14,
-                        color: scheme.outline,
-                      ),
+    return Tap(
+      onTap: _open,
+      semanticLabel: 'Open $domain',
+      child: Container(
+        height: 56,
+        color: Stv.raised,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              color: Stv.selected,
+              alignment: Alignment.center,
+              child: favicon.isNotEmpty
+                  ? Image.network(favicon, width: 18, height: 18, errorBuilder: (_, _, _) => globe)
+                  : globe,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(domain, maxLines: 1, overflow: TextOverflow.ellipsis, style: Stv.sansStyle(15)),
+                  const SizedBox(height: 3),
+                  Text(shortUrl, maxLines: 1, overflow: TextOverflow.ellipsis, style: Stv.monoStyle(11, color: Stv.grey500)),
+                ],
               ),
-              const SizedBox(width: 10),
-              // Domain and URL
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      domain,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      url,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.outline,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.open_in_new,
-                size: 16,
-                color: scheme.secondary,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            const StvIcon(StvGlyph.open, size: 16, color: Stv.grey300),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Renders a list of link preview cards extracted from the given text.
+/// "LINKS" label + one card per URL found in the notes.
 class LinkPreviews extends StatelessWidget {
   const LinkPreviews({super.key, required this.text});
 
@@ -149,26 +112,16 @@ class LinkPreviews extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final urls = extractUrls(text);
     if (urls.isEmpty) return const SizedBox.shrink();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Links',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 6),
-        ...urls.map((url) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: LinkPreviewCard(url: url),
-            )),
+        const FieldLabel('Links'),
+        const SizedBox(height: 2),
+        for (final url in urls)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: LinkPreviewCard(url: url)),
       ],
     );
   }
