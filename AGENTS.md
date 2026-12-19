@@ -19,7 +19,7 @@ The app has two top-level tabs (bottom `StvTabBar`, "01 TASKS · 02 SHOPPING"): 
   builder `~/.orca/bots/artcraft/scripts/todoz_ss/tzss_*.py`, read only). Tokens live in
   `lib/theme/stv.dart` (`Stv`: ink #0A0A0A, sheet #0F0F0F, raised #151515, selected
   #1F1F1F, hair #262626 1 px between rows, line #4A4A4A 2 px seams, grey-500/300, paper,
-  signal red #FF5C5C **only** for overdue + destructive). Hack (caps labels, meta, dates,
+  signal red #FF5C5C for overdue + destructive, plus the TODAY priority colour). Hack (caps labels, meta, dates,
   counts) + Fira Sans (titles, body) are bundled in `assets/fonts/`. Square shapes (pill
   tags only), white square = the one primary action, inversion = selected, `( → )` only
   where a row opens another screen, priority = 3 cells / inverted TODAY tag.
@@ -97,8 +97,9 @@ lib/
   dialogs/shopping_sheets.dart     # showShoppingOverlay (StvSheetFrame), CategoryMenu, item edit sheet, list switcher, list settings, new-list StvDialog
   widgets/shopping_tile.dart       # ShoppingTile (open/bought/catalogue on/off + 180 ms inverted flash: check on open, plus on bought), ShoppingGridDelegate (2 px shared lines), CategoryHeader, EmojiSquare
   widgets/shopping_illustration.dart # Square outlined bag with a cell plus (never-used list)
-  widgets/task_card.dart           # Task row: checkbox · title · Hack meta line · tags · priority cells; Dismissible (20% threshold, DONE/DELETE backgrounds), multi-select
-  widgets/task_badges.dart         # PriorityCells wrapper, StvTag chips, due label, taskMetaLine(), attachment tags (Link, PDF, Img)
+  widgets/task_card.dart           # Task row: checkbox · title · Hack meta line · tags · priority cells; Dismissible (20% threshold, DONE/DELETE backgrounds), multi-select; OverdueGlare; confetti on completing
+  widgets/task_badges.dart         # PriorityCells wrapper (coloured), StvTag chips, due label, taskMetaLine(), attachment tags (Link amber, PDF red, Img teal)
+  widgets/confetti.dart            # Confetti.burst(context, globalOrigin): one-shot square confetti in the root overlay (1.1 s; off with reduced motion)
   widgets/task_detail_sheet.dart   # Task details sheet (fling up → fullscreen) with ATTACH · EDIT · DELETE bar
   widgets/undo_delete.dart         # showUndoDelete(): "Deleted …" + UNDO snackbar, heartbeat restore
   widgets/stv.dart                 # SteviaSource components: TodozMark, Seam, Hairline, Caps, FieldLabel, Tap/PressFeedback, StvButton/Fab/Chip/Tag, PriorityCells, StvCheckbox, StvHeader, StvTabBar, StvSheetRoute/showStvSheet/StvSheetFrame, StvDialog/confirmDestructive, stvSnackBar, StvLoading
@@ -126,6 +127,8 @@ test/
   shopping_screen_test.dart
   task_badges_test.dart
   task_card_test.dart
+  task_row_effects_test.dart       # priority colours, coloured file badges, overdue glare, confetti
+  flutter_test_config.dart         # turns OverdueGlare off (endless animation; pumpAndSettle would hang)
   todo_markdown_test.dart
   vault_backend_test.dart
   vault_repository_test.dart
@@ -313,8 +316,11 @@ switching category tabs), clear cached state (like `_badgeTypes`) and reload for
 * **Colours:** structural colours come from `Stv` tokens; the user accent only through
 `Stv.accent(context)` / `Stv.onAccent(context)` (= `colorScheme.primary/onPrimary`), never a
 hard-coded paper where the accent belongs (checkbox, active tab, primary button). Signal red is
-for overdue and destructive actions only. `AppColors`/priority badge colours in `todo.dart` are
-kept for the model's semantic API.
+for overdue and destructive actions (and the TODAY priority). Task rows show priority in
+`TodoPriority.badgeColor` (`PriorityCells(colored: true)` via `TaskPriorityBadge`: low blue,
+medium amber, high orange, TODAY a red tag); `PriorityCells` elsewhere stays paper. File badges
+on rows are coloured per type (`AttachmentBadgeType.color`: link amber, PDF red, image teal;
+grey on done tasks).
 * **Multi-select mode:** Triggered by long-press on any task card. Shows a bottom toolbar with
 selection count, select all/deselect all, batch complete, and batch delete. In multi-select mode,
 task cards use a selection checkbox instead of the toggle checkbox, and swipe actions are disabled
@@ -322,7 +328,12 @@ task cards use a selection checkbox instead of the toggle checkbox, and swipe ac
 restores normal mode.
 * **Overdue tasks:** a past due date gives the row the `Stv.signalTint` background, a 3 px red
 left edge and a red meta line starting with `OVERDUE ·`; priority cells stay. Completed
-overdue tasks show no highlight. (The old shimmer animation was dropped in the redesign.)
+overdue tasks show no highlight. A red glare (`OverdueGlare`) sweeps across overdue rows
+(1.3 s sweep in a 3.2 s cycle; none with reduced motion; off in tests via
+`test/flutter_test_config.dart`, the glare tests switch it on).
+* **Completing a task** (checkbox or swipe right on an open task) throws confetti from the
+checkbox (`Confetti.burst`, root overlay so it survives the row re-sorting; not on reopen,
+none with reduced motion). Completing from the details sheet or multi-select does not.
 The bell count on a row shows only reminders the user set (not the implicit at-due one).
 * **Reminder notifications:** Tasks can have multiple reminder offsets (minutes before due).
 `NotificationService` schedules separate notifications for each offset at `due - offset`.
@@ -364,7 +375,8 @@ the first `notifyListeners()` callback via a `Completer`.
 
 ## Known issues (accepted for now)
 
-* None — `flutter test` passes in full (15 test files, 150 tests).
+* `task_card_test.dart` "TaskCard shows OVERDUE badge for overdue tasks" depends on the
+  clock: its task is due today at 09:30, so it fails when the suite runs before 09:30.
 * `flutter build linux` needs `linux/data/com.listodo.todoz.{desktop,png}` and
   `linux/data/icons/`, which `linux/CMakeLists.txt` installs but which are **not
   committed** (they only exist in the owner's checkout) — fresh clones/worktrees fail

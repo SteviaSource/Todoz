@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/todo.dart';
 import '../services/app_feedback.dart';
 import '../services/vault_backend.dart';
+import 'confetti.dart';
 import 'link_preview.dart';
 import 'stv.dart';
 import 'task_badges.dart';
@@ -31,7 +32,10 @@ Set<AttachmentBadgeType> getAttachmentBadgeTypes(
 /// square checkbox · Fira title · Hack meta (+ reminder bell) · pill tags,
 /// priority as cells on the right, a 1 px hairline below.
 ///
-/// * Overdue: signal-tint fill, 3 px red left edge, red meta.
+/// * Overdue: signal-tint fill, 3 px red left edge, red meta, and a red
+///   glare that sweeps across the row every few seconds ([OverdueGlare]).
+/// * Completing (checkbox or swipe): a confetti burst from the checkbox
+///   ([Confetti]).
 /// * Done: accent checkbox, grey struck-through title, grey meta.
 /// * Multi-select: a round selection mark replaces the checkbox, selected
 ///   rows fill with [Stv.selected], swipes are off.
@@ -68,6 +72,18 @@ class TaskCard extends StatefulWidget {
 class _TaskCardState extends State<TaskCard> {
   Set<AttachmentBadgeType> _badgeTypes = const {};
   bool _deleteHapticFired = false;
+
+  /// Calls [TaskCard.onToggle]; completing an open task throws confetti
+  /// from the checkbox (the row's checkbox centre, unshifted by a swipe).
+  void _toggle() {
+    if (!widget.todo.completed) {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        Confetti.burst(context, box.localToGlobal(const Offset(Stv.x - 13 + 24, 3 + 24)));
+      }
+    }
+    widget.onToggle();
+  }
 
   @override
   void initState() {
@@ -114,18 +130,23 @@ class _TaskCardState extends State<TaskCard> {
       onLongPress: widget.multiSelectMode ? null : widget.onLongPress,
       onToggle: () {
         AppFeedback.medium();
-        widget.onToggle();
+        _toggle();
       },
     );
-    if (widget.multiSelectMode) return row;
+    final card = todo.isOverdue && !widget.multiSelectMode
+        ? Stack(
+            children: [
+              row,
+              const Positioned.fill(child: OverdueGlare()),
+            ],
+          )
+        : row;
+    if (widget.multiSelectMode) return card;
 
     return Dismissible(
       key: ValueKey('todo-${todo.id}'),
       direction: DismissDirection.horizontal,
-      dismissThresholds: const {
-        DismissDirection.startToEnd: 0.2,
-        DismissDirection.endToStart: 0.2,
-      },
+      dismissThresholds: const {DismissDirection.startToEnd: 0.2, DismissDirection.endToStart: 0.2},
       onUpdate: (details) {
         if (details.reached && !details.previousReached) {
           if (details.direction == DismissDirection.endToStart && !_deleteHapticFired) {
@@ -139,16 +160,94 @@ class _TaskCardState extends State<TaskCard> {
       confirmDismiss: (direction) async {
         _deleteHapticFired = false;
         if (direction == DismissDirection.startToEnd) {
-          widget.onToggle();
+          _toggle();
           return false; // toggled, the row stays
         }
         return await widget.onDelete(todo);
       },
       background: _SwipeBackground(done: true, label: todo.completed ? 'Reopen' : 'Done'),
       secondaryBackground: const _SwipeBackground(done: false, label: 'Delete'),
-      child: ColoredBox(color: Stv.ink, child: row),
+      child: ColoredBox(color: Stv.ink, child: card),
     );
   }
+}
+
+/// The glare on an overdue row: a soft red band of light that sweeps across
+/// left to right ([sweep]), then rests ([period] in total), so the row
+/// catches the eye without flickering. Reduced motion: none.
+class OverdueGlare extends StatefulWidget {
+  const OverdueGlare({super.key});
+
+  static const period = Duration(milliseconds: 3200);
+  static const sweep = 0.4; // share of the period the band is moving
+
+  /// Off in widget tests (an endless animation never settles); the glare
+  /// test turns it on.
+  static bool enabled = true;
+
+  @override
+  State<OverdueGlare> createState() => _OverdueGlareState();
+}
+
+class _OverdueGlareState extends State<OverdueGlare> with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(vsync: this, duration: OverdueGlare.period);
+
+  bool get _on => OverdueGlare.enabled && !Motion.reduced(context);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_on) {
+      if (!_t.isAnimating) _t.repeat();
+    } else {
+      _t.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_on) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(key: const ValueKey('overdue-glare'), painter: _GlarePainter(_t)),
+      ),
+    );
+  }
+}
+
+class _GlarePainter extends CustomPainter {
+  _GlarePainter(this.t) : super(repaint: t);
+  final Animation<double> t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = t.value / OverdueGlare.sweep;
+    if (p >= 1) return; // resting
+    final x = Motion.easeOut.transform(p) * (size.width + 240) - 120;
+    final band = Rect.fromLTWH(x - 120, 0, 240, size.height);
+    final shader = LinearGradient(
+      begin: const Alignment(-1, -0.3),
+      end: const Alignment(1, 0.3),
+      colors: [
+        Stv.signal.withValues(alpha: 0),
+        Stv.signal.withValues(alpha: 0.10),
+        Colors.white.withValues(alpha: 0.10),
+        Stv.signal.withValues(alpha: 0.10),
+        Stv.signal.withValues(alpha: 0),
+      ],
+      stops: const [0, 0.38, 0.5, 0.62, 1],
+    ).createShader(band);
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(_GlarePainter old) => false;
 }
 
 class _SwipeBackground extends StatelessWidget {

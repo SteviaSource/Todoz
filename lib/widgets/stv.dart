@@ -470,25 +470,32 @@ class StvTag extends StatelessWidget {
   );
 }
 
-/// Inverted "TODAY" tag (priority today).
+/// Inverted "TODAY" tag (priority today), filled with [color].
 class TodayTag extends StatelessWidget {
-  const TodayTag({super.key});
+  const TodayTag({super.key, this.color = Stv.paper});
+
+  final Color color;
 
   @override
   Widget build(BuildContext context) => Container(
     height: 18,
     padding: const EdgeInsets.symmetric(horizontal: 7),
-    color: Stv.paper,
+    color: color,
     alignment: Alignment.center,
-    child: Text('TODAY', style: Stv.capsStyle(10, color: Stv.ink)),
+    child: Text('TODAY', style: Stv.capsStyle(10, color: color.computeLuminance() > 0.35 ? Stv.ink : Stv.paper)),
   );
 }
 
 /// Priority as data: TODAY = inverted tag; high/medium/low = 3 cells filled
-/// 3/2/1; none = nothing.
+/// 3/2/1; none = nothing. [colored]: in the priority's own colour
+/// ([TodoPriority.badgeColor]: low blue, medium amber, high orange, today
+/// red), as the task rows show it; otherwise paper.
 class PriorityCells extends StatelessWidget {
-  const PriorityCells({super.key, required this.priority});
+  const PriorityCells({super.key, required this.priority, this.colored = false});
   final TodoPriority priority;
+  final bool colored;
+
+  Color get color => colored ? priority.badgeColor : Stv.paper;
 
   int get filled => switch (priority) {
     TodoPriority.high => 3,
@@ -502,7 +509,7 @@ class PriorityCells extends StatelessWidget {
     if (priority == TodoPriority.today) {
       return Semantics(
         label: 'Priority today',
-        child: const ExcludeSemantics(child: TodayTag()),
+        child: ExcludeSemantics(child: TodayTag(color: color)),
       );
     }
     if (priority == TodoPriority.none) return const SizedBox.shrink();
@@ -519,8 +526,10 @@ class PriorityCells extends StatelessWidget {
                 width: 6,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: i < filled ? Stv.paper : Colors.transparent,
-                  border: i < filled ? null : Border.all(color: Stv.grey500, width: 1),
+                  color: i < filled ? color : Colors.transparent,
+                  border: i < filled
+                      ? null
+                      : Border.all(color: colored ? color.withValues(alpha: 0.45) : Stv.grey500, width: 1),
                 ),
               ),
             ],

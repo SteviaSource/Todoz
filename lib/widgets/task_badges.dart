@@ -4,20 +4,23 @@ import 'package:intl/intl.dart';
 import '../models/todo.dart';
 import 'stv.dart';
 
-/// Attachment badge types that appear on task rows (outlined pill tags).
+/// Attachment badge types that appear on task rows (outlined pill tags,
+/// each in its own colour: link amber, PDF red, image teal).
 enum AttachmentBadgeType {
-  link(StvGlyph.link, 'Link'),
-  pdf(StvGlyph.doc, 'PDF'),
-  image(StvGlyph.image, 'Img');
+  link(StvGlyph.link, 'Link', Color(0xFFFFC107)),
+  pdf(StvGlyph.doc, 'PDF', Color(0xFFFF5252)),
+  image(StvGlyph.image, 'Img', Color(0xFF64FFDA));
 
-  const AttachmentBadgeType(this.glyph, this.label);
+  const AttachmentBadgeType(this.glyph, this.label, this.color);
   final StvGlyph glyph;
   final String label;
+  final Color color;
 }
 
-/// Priority as data: TODAY = inverted tag, high/medium/low = 3/2/1 filled
-/// cells, none = nothing. Overdue is told by the meta line and the red row,
-/// not by the priority mark.
+/// Priority as data, in the priority's colour: TODAY = filled red tag,
+/// high/medium/low = 3/2/1 filled cells in orange/amber/blue, none =
+/// nothing. Overdue is told by the meta line and the red row, not by the
+/// priority mark.
 class TaskPriorityBadge extends StatelessWidget {
   const TaskPriorityBadge({super.key, required this.priority, this.isOverdue = false});
 
@@ -25,7 +28,7 @@ class TaskPriorityBadge extends StatelessWidget {
   final bool isOverdue;
 
   @override
-  Widget build(BuildContext context) => PriorityCells(priority: priority);
+  Widget build(BuildContext context) => PriorityCells(priority: priority, colored: true);
 }
 
 /// Neutral pill tag for legacy free-text categories.
@@ -39,7 +42,8 @@ class TaskInfoChip extends StatelessWidget {
   Widget build(BuildContext context) => StvTag(label, glyph: glyph);
 }
 
-/// Pill tag for an attachment type (LINK · PDF · IMG).
+/// Pill tag for an attachment type (LINK · PDF · IMG) in the type's colour;
+/// a done task's tags are grey.
 class TaskAttachmentBadge extends StatelessWidget {
   const TaskAttachmentBadge({super.key, required this.type, this.dim = false});
 
@@ -47,8 +51,16 @@ class TaskAttachmentBadge extends StatelessWidget {
   final bool dim;
 
   @override
-  Widget build(BuildContext context) =>
-      StvTag(type.label, glyph: type.glyph, color: dim ? Stv.grey500 : Stv.grey300, height: 20);
+  Widget build(BuildContext context) => dim
+      ? StvTag(type.label, glyph: type.glyph, color: Stv.grey500, height: 20)
+      : StvTag(
+          type.label,
+          glyph: type.glyph,
+          color: type.color,
+          stroke: type.color.withValues(alpha: 0.55),
+          fill: type.color.withValues(alpha: 0.08),
+          height: 20,
+        );
 }
 
 /// Bell + reminder count, in the meta colour.
