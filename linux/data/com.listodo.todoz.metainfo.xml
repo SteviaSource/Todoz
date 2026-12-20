@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.listodo.todoz</id>
+  <name>TODOZ</name>
+  <summary>Todos and shopping lists as Markdown notes in your Obsidian vault</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <description>
+    <p>
+      TODOZ keeps every todo as a Markdown note with YAML frontmatter inside your
+      Obsidian vault, and every shopping list as one Markdown file. There is no
+      server: select the same vault on another device to see the same todos.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.listodo.todoz.desktop</launchable>
+  <url type="homepage">https://github.com/SteviaSource/Todoz</url>
+  <content_rating type="oars-1.1"/>
+</component>

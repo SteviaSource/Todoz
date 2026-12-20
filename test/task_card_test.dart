@@ -51,8 +51,9 @@ void main() {
 
   testWidgets('TaskCard shows OVERDUE badge for overdue tasks', (tester) async {
     final now = DateTime.now();
-    // Due time is in the past, so the task is overdue
-    final todo = buildTodo(priority: TodoPriority.high, due: DateTime(now.year, now.month, now.day, 9, 30));
+    // Due at the start of today: always in the past, so the task is overdue
+    // whatever time of day the suite runs (CI runs in UTC).
+    final todo = buildTodo(priority: TodoPriority.high, due: DateTime(now.year, now.month, now.day));
 
     await tester.pumpWidget(wrap(TaskCard(todo: todo, onToggle: () {}, onDelete: (todo) async => false, onTap: () {})));
 
