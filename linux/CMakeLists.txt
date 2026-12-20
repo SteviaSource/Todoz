@@ -135,3 +135,6 @@ install(FILES "data/com.listodo.todoz.png"
 # Install hicolor icons for desktop environment integration (optional, for installed builds).
 install(DIRECTORY "data/icons/hicolor"
   DESTINATION "share/icons" COMPONENT Runtime)
+# AppStream metadata for software centres / packaging.
+install(FILES "data/com.listodo.todoz.metainfo.xml"
+  DESTINATION "share/metainfo" COMPONENT Runtime)

@@ -375,12 +375,6 @@ the first `notifyListeners()` callback via a `Completer`.
 
 ## Known issues (accepted for now)
 
-* `task_card_test.dart` "TaskCard shows OVERDUE badge for overdue tasks" depends on the
-  clock: its task is due today at 09:30, so it fails when the suite runs before 09:30.
-* `flutter build linux` needs `linux/data/com.listodo.todoz.{desktop,png}` and
-  `linux/data/icons/`, which `linux/CMakeLists.txt` installs but which are **not
-  committed** (they only exist in the owner's checkout) — fresh clones/worktrees fail
-  the Linux build until they're added.
 * Shopping: no voice input (the mic in the design is optional and needs a speech
   package).
 * `markdown` package dependency: `markdown: ^7.3.0` in `pubspec.yaml`.
@@ -401,8 +395,22 @@ the first `notifyListeners()` callback via a `Completer`.
   a check of 15 paper cells on an 8×8 grid (`CHECK_CELLS`, 56/108 wide, 1 px gaps).
   Rasterized with `rsvg-convert` to Android legacy mipmaps (`mipmap-*/ic_launcher.png`),
   iOS `AppIcon.appiconset` (alpha removed), macOS `AppIcon.appiconset`, `web/favicon.png` +
-  `web/icons/*`, and `windows/runner/resources/app_icon.ico` (ImageMagick).
+  `web/icons/*`, `windows/runner/resources/app_icon.ico` (ImageMagick), and the Linux
+  icons in `linux/data/` (`com.listodo.todoz.png` 256 px = window icon loaded by
+  `my_application.cc`; `icons/hicolor/{48,64,128,256,512}/apps/*.png` + `scalable/*.svg`).
   `flutter_launcher_icons` is not used.
+
+## Linux packaging
+
+* `linux/CMakeLists.txt` installs everything in `linux/data/` into the bundle; all of it
+  **must be committed** (`flutter build linux` and the CI Linux job fail when a file is
+  missing): `com.listodo.todoz.desktop` (app id = `APPLICATION_ID` = `StartupWMClass`,
+  `Icon=com.listodo.todoz`, validate with `desktop-file-validate`) → `share/applications`,
+  `com.listodo.todoz.png` → `data/`, `icons/hicolor` → `share/icons`,
+  `com.listodo.todoz.metainfo.xml` (validate with `appstreamcli validate --no-net`) →
+  `share/metainfo`.
+* CI (`.github/workflows/dart.yml`) runs on push to `main`/`v*` tags only and runs in UTC:
+  tests must not depend on the local time of day.
 
 ## Style
 

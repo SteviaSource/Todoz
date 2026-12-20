@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TODOZ
+GenericName=Todo list
+Comment=Todos and shopping lists as Markdown notes in your Obsidian vault
+Exec=todoz
+Icon=com.listodo.todoz
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=todo;tasks;shopping;markdown;obsidian;
+StartupWMClass=com.listodo.todoz
